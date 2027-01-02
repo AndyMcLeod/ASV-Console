@@ -477,7 +477,7 @@ function gridOver(e0, n0, e1, n1, cellM, blockedAt) {
       grab("planRef"), grab("patSourceAll"), grab("areaRingGrid"), grab("areaHoleGrids"), grab("encReadMs"), grab("encSpanRefusal"),
       grab("spacingIsDefault"), grab("spacingNowM"), grab("fitDefaultSpacing"),
       grab("dirShortestRefusal"), grab("dirIsShortest"), grab("dirSettingsKey"), grab("setDirShortest"), grab("setSpacingAuto"),
-      "const {readableFeatures} = KO;", grab("chartFeatures"),
+      "const {readableFeatures} = KO;", grab("chartFeatures"), grab("chartReplyWhy"),
       grab("dirShortestAsk"), grab("renderDirMode"),
       "const typedSpacing = " + handler("sp_spacing") + ";",
       "const typedDir = " + handler("sp_dir") + ";",

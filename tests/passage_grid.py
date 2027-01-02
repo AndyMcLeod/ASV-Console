@@ -32,7 +32,9 @@ WHAT IS PINNED:
   python tests/passage_grid.py   # exit 0 = pass
 """
 import json
+import math
 import os
+import random
 import shutil
 import socket
 import struct
@@ -173,6 +175,112 @@ check("1. THE RASTER judges as the page's keep-out model (and v2's: a dredged ar
       lambda: all(checks1.values()),
       lambda: "failed: " + ", ".join(k for k, v in checks1.items() if not v) if not all(checks1.values())
               else "all %d rules" % len(checks1))
+
+# ── 1e-1g. A SHAPE THAT COULD NOT BE READ WHOLE (2027-01-02) ──
+NAN = float("nan")
+LAND1 = [cell_ll(10, 10), cell_ll(20, 10), cell_ll(20, 20), cell_ll(10, 20), cell_ll(10, 10)]
+
+
+def lose(ring, k, bad=None):
+    return [bad if i == k else c for i, c in enumerate(ring)]
+
+
+# the page's reader and the console's, one against the other, over shapes damaged at random: the same corners, the same cover
+rnd = random.Random(7)
+bads = [None, [None, None], [1.0], ["1", "2"], [400.0, 10.0], [10.0, 95.0], [0.0, 0.0], [-70.7, 46.0], [-60.0, 43.0], [109.3, -43.0], [-69.5, 43.0], [178.0, 43.0]]
+shapes1 = []
+for _ in range(600):
+    n = rnd.randint(1, 8)
+    w = rnd.choice([-70.7, -70.7, 179.99])                          # (one in three across the 180th meridian)
+    s = [[(w + rnd.uniform(0, 0.02) + 180) % 360 - 180, 43.0 + rnd.uniform(0, 0.02)] for _ in range(n)]
+    if rnd.random() < 0.7:
+        s.append(list(s[0]))
+    for _ in range(rnd.choice([0, 1, 1, 2, 3])):
+        bad = rnd.choice(bads)
+        k = rnd.randrange(len(s))
+        s[k] = bad
+        if k == 0 and rnd.random() < 0.5:
+            s[-1] = bad
+    shapes1.append([s, rnd.random() < 0.6])
+src1 = ("const K=require(process.argv[1]);const L=JSON.parse(require('fs').readFileSync(0,'utf8'));"
+        "console.log(JSON.stringify(L.map(([s,closed])=>{const g={type:closed?'Polygon':'LineString',coordinates:closed?[s]:s};"
+        "const r=K.readableFeatures([{geometry:g}]);const f=r.feats[0];if(f.geometry===g)return null;"
+        "return [closed?f.geometry.coordinates[0]:f.geometry.coordinates,r.hurt.get(f).cover];})))")
+try:
+    r1 = subprocess.run(["node", "-e", src1, os.path.join(APP, "static", "js", "keepouts.js")], input=json.dumps(shapes1),
+                        capture_output=True, text=True, timeout=60)
+    page1 = json.loads(r1.stdout.strip() or "[]")
+except (OSError, ValueError) as e:
+    page1 = [str(e)]
+mine1 = [A._read_shape(s, closed) for s, closed in shapes1]
+mine1 = [None if m is None else [m[0], [list(c) for c in m[1]]] for m in mine1]
+whole1 = sum(m is None for m in mine1)
+check("1e. THE CONSOLE READS A DAMAGED SHAPE AS THE PAGE DOES: 600 rings and lines with corners lost or far off, each read by "
+      "both - the same corners kept, the same gaps covered",
+      lambda: len(page1) == 600 and page1 == mine1 and 60 < whole1 < 400 and A.STRAY_DEG == 1 and A.STRAY_RATIO == 0.1,
+      lambda: "%d of %d differ; %d whole; first %r" % (sum(a != b for a, b in zip(page1, mine1)), len(mine1), whole1,
+                                                       next(((s, a, b) for s, a, b in zip(shapes1, page1, mine1) if a != b), None)))
+
+
+def grid1(*features):
+    hurt = []
+    try:
+        return A._tile_grid({"tile": TILE, "features": [ft("depth_area", whole_sea, DRVAL1=20.0, DRVAL2=30.0)] + list(features)}, hurt) + (hurt,)
+    except Exception as e:                                                          # noqa: BLE001
+        return "%s: %s" % (type(e).__name__, e)
+
+
+LAND = lambda ring: ft("land", {"type": "Polygon", "coordinates": [ring]})              # noqa: E731
+ways = [grid1(LAND(lose(LAND1, 2, b))) for b in (None, [NAN, 43.0], [LAND1[2][0], NAN], [None, None], [1.0], [0.0, 0.0], [LAND1[2][0], LAND1[2][1] + 3])]
+kept = lambda g: (not isinstance(g, str) and at(g[0], 12, 12) == H and at(g[0], 18, 18) == H and at(g[1], 20, 20) == H       # noqa: E731
+                  and at(g[0], 30, 30) == 300 and at(g[1], 21, 21) == 300 and at(g[1], 100, 100) == 300 and g[3] == [1])
+# (the cover of a gap 10 cells by 10: the circle on its two corners, 7 cells in radius about cell 15, 15)
+K8 = ways[0] if not isinstance(ways[0], str) else None
+mx, my = D * 111320 * math.cos(math.radians(TILE[1] + 15.5 * D)), D * 111320
+rad = math.hypot(10 * mx, 10 * my) / 2
+off = lambda c, r: math.hypot((c - 15) * mx, (r - 15) * my)                          # noqa: E731
+disc = lambda g: all((at(g[0], c, r) == H) if off(c, r) < rad * 0.97 else (at(g[0], c, r) == 300) if off(c, r) > rad * 1.03 and not (    # noqa: E731
+    10 <= c <= 20 and 10 <= r <= 20) else True for c in range(2, 30) for r in range(2, 30))
+# a pier of 30 m, whose cover lies within a cell or two: every cell it touches is marked, and no center need be in it
+E0, N0 = TILE[0] + 50.9 * D, TILE[1] + 60.5 * D
+PIER = [[E0, N0], [E0 + 0.2 * D, N0], [E0 + 0.2 * D, N0 + 0.02 * D], [E0, N0 + 0.02 * D], [E0, N0]]
+small = grid1(LAND(lose(PIER, 2)))
+over = grid1(ft("bridge_span", {"type": "Polygon", "coordinates": [lose(LAND1, 2)]}, VERCLR=2.1))
+shoal = grid1(ft("depth_area", {"type": "Polygon", "coordinates": [lose(LAND1, 2)]}, DRVAL1=0.0, DRVAL2=2.0))
+deep = grid1(ft("depth_area", {"type": "Polygon", "coordinates": [lose(LAND1, 2)]}, DRVAL1=30.0, DRVAL2=50.0))
+blank = grid1(ft("depth_area", {"type": "Polygon", "coordinates": [lose(LAND1, 2)]}))
+dot = grid1(LAND([LAND1[0], None, None, None, None]))
+rocks = grid1(ft("hazard_point", {"type": "MultiPoint", "coordinates": [cell_ll(80, 15), None, [NAN, 1], cell_ll(90, 15)]}),
+              ft("hazard_point", {"type": "Point", "coordinates": [NAN, 43.0]}), ft("sounding", {"type": "Point", "coordinates": None}))
+coast = grid1(ft("shore_line", {"type": "LineString", "coordinates": [cell_ll(100, 50), None, cell_ll(110, 50), cell_ll(120, 50)]}))
+whole = grid1(LAND(LAND1))
+checks1f = {
+    "land with one corner lost, seven ways: kept, its corner covered, one shape counted": all(kept(g) for g in ways),
+    "the cover is the circle on the two corners beside the gap": K8 is not None and disc(K8),
+    "a cover smaller than a cell marks the cells it touches, no center": not isinstance(small, str) and at(small[1], 50, 60) == H
+                                                                         and at(small[1], 51, 60) == H and at(small[0], 51, 60) == 300,
+    "a span: the cover is overhead, the water under it the sea": not isinstance(over, str) and at(over[2], 18, 18) == 21 and at(over[2], 20, 20) == 21
+                                                                 and at(over[0], 18, 18) == 300 and over[3] == [1],
+    "a shoal: the cover at its depth": not isinstance(shoal, str) and at(shoal[0], 18, 18) == 20 and at(shoal[1], 20, 20) == 20,
+    "a deep area's cover takes no water away": not isinstance(deep, str) and deep[0] == grid1()[0] and deep[3] == [1],
+    "a depth area with no depth: no cover, not counted": not isinstance(blank, str) and at(blank[1], 20, 20) == 300 and blank[3] == [],
+    "one corner left: its own cell": not isinstance(dot, str) and at(dot[1], 10, 10) == H and at(dot[1], 12, 10) == 300 and dot[3] == [1],
+    "points: those that read, and the lost counted": not isinstance(rocks, str) and at(rocks[1], 80, 15) == H and at(rocks[1], 90, 15) == H
+                                                     and rocks[3] == [2, 1],
+    "a line: both parts, and the gap": not isinstance(coast, str) and all(at(coast[1], c, 50) == H for c in range(100, 121)) and at(coast[1], 105, 53) == H
+                                       and at(coast[1], 115, 53) == 300,
+    "read whole: nothing counted, no cover": not isinstance(whole, str) and whole[3] == [] and at(whole[0], 24, 15) == 300,
+}
+check("1f. A SHAPE THAT COULD NOT BE READ WHOLE is gridded from the corners that read, and each gap in it covered by the circle "
+      "on the two corners beside it, at the shape's own danger (before: the grid raised, its child failed, and the whole tile "
+      "was unread)",
+      lambda: all(checks1f.values()),
+      lambda: "failed: " + ", ".join(k for k, v in checks1f.items() if not v) if not all(checks1f.values()) else "all %d rules" % len(checks1f))
+head1g = lambda *f: A._grid_read(pg)[0].get("damaged") if A._write_grid(pg, dict(got, features=list(f))) is None else None    # noqa: E731
+pg = os.path.join(TMP, "hurt.bin")
+check("1g. THE FILE'S HEADER counts them, for the page to say of a passage; a tile read whole has no such count",
+      lambda: head1g(LAND(lose(LAND1, 2)), LAND(lose(LAND1, 1)), LAND(LAND1)) == 2 and head1g(LAND(LAND1)) is None,
+      lambda: "")
 
 # ── 2. the file ───────────────────────────────────────────────────────────────────────────────────────────────────
 gp = os.path.join(TMP, "g.bin")

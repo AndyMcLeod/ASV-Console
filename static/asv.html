@@ -19001,8 +19001,8 @@ async function depthSpacingAsk(why){
                                  {signal: ac.signal});
         if(!resp.ok) fail = "the chart read failed (the console answered " + resp.status + ")";
         else {
-          const d = await resp.json();
-          feats = chartFeatures(d && d.features);
+          const d = await resp.json(), bad = chartReplyWhy(d);
+          if(bad) fail = "the chart read failed (" + bad + ")"; else feats = chartFeatures(d.features);
           unread = ((d && d.unread) || []).length + ((d && d.unread_failed) || []).length;
         }
       }catch(e){
@@ -19194,7 +19194,7 @@ async function dirShortestAsk(why, again){
         const resp = await fetch(`/api/enc?bbox=${W.toFixed(5)},${S.toFixed(5)},${E.toFixed(5)},${N.toFixed(5)}&min_depth=${depthWindow.min}`,
                                  {signal: ender.signal});
         if(!resp.ok) chartWhy = "the console answered " + resp.status;
-        else { const d = await resp.json(); features = chartFeatures(d && d.features); }
+        else { const d = await resp.json(); chartWhy = chartReplyWhy(d); if(!chartWhy) features = chartFeatures(d.features); }
       }catch(e){
         chartWhy = e && e.name === "AbortError" ? "no answer in " + Math.round(waitMs / 60000) + " min" : String((e && e.message) || e);
       }finally{ clearTimeout(timer); if(dirFindAbort === ender) dirFindAbort = null; }
@@ -21216,11 +21216,16 @@ function encReadMs(b){
  *  written [null, null] threw in the chart's drawing on every telemetry frame, the page said CONSOLE FAULT, and no
  *  frame was processed after it. A damaged feature is replaced by its mended copy: the list keeps its length and its
  *  order, as the chart worker's does (skin_worker.js), so the two still count alike. The model built from this list
- *  knows each mended feature again, covers what it lost and counts it (keepouts.js MENDED). A `features` that is no
- *  list is an empty one, as it was.
+ *  knows each mended feature again, covers what it lost and counts it (keepouts.js MENDED). A reply whose `features` is
+ *  no list is refused before this (chartReplyWhy): it is an empty one here.
  *  ⚠ EVERY PLACE THAT TAKES `features` OFF A CHART REPLY GOES THROUGH HERE: tests/damaged_shapes.js 7 counts them. */
 function chartFeatures(list){
   return readableFeatures(Array.isArray(list) ? list : []).feats;
+}
+/** WHY A REPLY IS NOT A CHART, or null. A reply that names the chart it read and carries no list of features was taken as
+ *  a chart with nothing in it - open water (2027-01-02). Asked by each of the page's five chart reads. */
+function chartReplyWhy(d){
+  return !d || typeof d !== "object" || Array.isArray(d) || (d.band && !Array.isArray(d.features)) ? "a reply that was not a chart" : null;
 }
 /** THE CHART OVER `b`, READ (refreshNogo): the console's answer, written to `sea.enc` - or null when there is none to take,
  *  and then `note.why` says why (corridorAsk), and `note.gone` that `gone()` withdrew it. */
@@ -21243,7 +21248,7 @@ async function fetchENCBbox(b, minDepth, note, gone){
       d = JSON.parse(txt);
     } else d = got.json;
   }catch(e){ note.why = corridorFailure(e); return null; }
-  if(!d || typeof d !== "object" || Array.isArray(d)){ note.why = "a reply that was not a chart"; return null; }
+  if(chartReplyWhy(d)){ note.why = chartReplyWhy(d); return null; }
   // `partial` names the layers that failed to arrive (the server serves such an extract once and never caches
   // it). The seabed-gap check refuses on it: a missing depth layer would read as one gap over the whole area.
   // `unread` (2026-10-11, the layered chart): the squares of the box no chart covers, and those whose chart could not
@@ -21340,10 +21345,10 @@ function damagedSay(d){
   if(!d || !(d.shapes > 0)) return null;
   const n = d.shapes, k = d.keepouts || 0, lost = d.lost || 0;
   const at = (d.at || []).find(a => a && Number.isFinite(a.lat) && Number.isFinite(a.lon));
-  const text = n + " charted shape(s) could not be read whole: a corner of each is not a position. "
+  const text = n + " charted shape(s) could not be read whole: a corner of each is not a position, or lies far from the rest of it. "
     + (k ? k + " of them keep-out(s). " : "None of them is a keep-out under the rules in force. ")
     + "What could be read of each is kept"
-    + (k ? ", and each gap in a keep-out is covered by a circle on the two corners beside it. " : ". ")
+    + (k ? ", and each gap in a keep-out is covered by a circle on the two corners beside it, drawn on the NOGO layer. " : ". ")
     + (lost ? lost + " had no corner that could be read, and nothing of them is in this model. " : "")
     + (at ? "The first is near " + fmtLL(at.lat, at.lon) + ". " : "")
     + (k ? "The water by a damaged keep-out is not known to be clear: check the chart by eye before she goes near it."
@@ -21376,6 +21381,7 @@ function rebuildNogo(later){                    // (re)build the keep-out model 
   // against the bare-ref model over a mixed extract before the switch.
   nogo.frame = planeFrame(featuresBboxRef(feats) || (asv?{lat:asv.lat,lon:asv.lon}:center));
   nogo.ko = buildKeepouts(nogo.frame, nogo.enf, nogoDR(), feats);   // depth floor fixed (navigability)
+  nogo.gaps = (nogo.ko.points || []).filter(q => q.gap).map(q => ({...nogo.frame.fromEN(q.e, q.n), r: q.r}));   // ... its covers, drawn (drawNogo)
   // DEEP WATER FIRST'S MARGIN LAYER (2026-10-12, chart.js buildMargin): beside the model, read by nothing but the planner
   // (passage.js deepFirst) - the guard, the punch and the readouts never see it.
   nogo.ko.margin = buildMargin(nogo.frame, nogo.enf, nogoDR(), feats, undefined, nogo.ko);
@@ -23581,6 +23587,9 @@ function passageSummary(plan){
     + (narrow ? ", and " + narrow + " narrow stretch" + (narrow > 1 ? "es" : "") + " (" + fmtDist(narrowM) + " in all, yellow)" : "") + ". ";
   if(plan.missing || plan.failedTiles)
     t += (plan.failedTiles || plan.missing) + " chart tile(s) could not be read - that water counts as unread. ";
+  if(plan.damaged)
+    t += plan.damaged + " charted shape(s) of the chart along it could not be read whole: each gap is kept out of, and the "
+      + "water by it is not known to be clear. ";
   t += "The coarse route runs on ~100 m cells; the route she sails will be a little longer.";
   if(plan.sections && plan.sections.length)
     t += " SAIL PASSAGE sails it in " + plan.sections.length + " section" + (plan.sections.length > 1 ? "s" : "")
@@ -23755,7 +23764,7 @@ async function passagePlanFor(points, say, gone){
   const fuelLegs = passageFuelLegs(points, res.legs);
   const level0 = asv ? energyLevel(model, S && S.status) : null;
   const plan = {points, legs: res.legs, lengthM: res.lengthM, fuelLegs, model, twKn, floorM, level0, fuel: null,
-                tiles: (st.tiles || []).length, missing: g.missing, failedTiles: (st.failed || []).length, ms: res.ms,
+                tiles: (st.tiles || []).length, missing: g.missing, failedTiles: (st.failed || []).length, ms: res.ms, damaged: res.damaged || 0,
                 at: Date.now(), gen, sections: res.sections || null};
   passageJudge(plan, model);
   // ENDS FIRST: the harbor she leaves and the one she makes for, in detail, before the passage is offered to sail
@@ -23771,7 +23780,7 @@ async function passagePlanFor(points, say, gone){
     legs: res.legs.length, not_planned: res.legs.filter(x => x.error).map(x => ({i: x.i, why: x.error})),
     fuel: plan.fuel.map((x, k) => ({from: passageName(fuelLegs[k].from), to: passageName(fuelLegs[k].to),
       nm: +(fuelLegs[k].lengthM / 1852).toFixed(1), arrive: x ? +x.arrive.toFixed(1) : null, ok: x ? x.ok : null})),
-    narrow: res.legs.reduce((s, x) => s + (x.narrow ? x.narrow.length : 0), 0), tiles: plan.tiles, ms: res.ms,
+    narrow: res.legs.reduce((s, x) => s + (x.narrow ? x.narrow.length : 0), 0), tiles: plan.tiles, ms: res.ms, damaged: plan.damaged || undefined,
     inside: [plan.ends && plan.ends.dep, plan.ends && plan.ends.arr].map(e => (e && e.inside) || null)});
   return {plan, id: st.id};
 }
@@ -23909,6 +23918,7 @@ async function passageEndWorld(pts){
   // this tile)" - which was dropped, the refusal naming no cause: the 2026-11-15 review)
   if(d.error || !d.band) return {error: "its chart could not be read" + (d.error ? " (" + d.error + ")" : d.note ? " (" + d.note + ")" : "")};
   if((d.partial || []).length) return {error: "its chart arrived without " + d.partial.join(", ")};
+  if(chartReplyWhy(d)) return {error: "its chart could not be read (" + chartReplyWhy(d) + ")"};
   const feats = chartFeatures(d.features);
   const frame = planeFrame(featuresBboxRef(feats) || {lat: mid, lon: (b.W + b.E) / 2});
   const ko = buildKeepouts(frame, nogo.enf, nogoDR(), feats);
@@ -26116,7 +26126,8 @@ function nogoLayerKeyNow(){
   // A hazard area a charted sounding passes is left undrawn (2027-01-01, chart.js hazPassable): that reads the floor and
   // the tide, and both are named here already (dr.min, sea.waterOffset). A new input to that test must be named here too.
   return [zoom, !!enf.land, !!enf.depth, enf.wreck !== false, dr.min, dr.max, sd.min, sd.max, !!currentPattern(),
-          (sea.waterOffset || 0).toFixed(3), airNeedM().toFixed(2)].join("|");
+          (sea.waterOffset || 0).toFixed(3), airNeedM().toFixed(2),
+          (nogo.gaps || []).map(q => [q.lat.toFixed(6), q.lon.toFixed(6), q.r.toFixed(1)].join(",")).join(";")].join("|");
 }
 function drawNogoCached(toScreen, w, h, o){
   if(!nogoShow || !nogo.ready || !nogo.features) return;
@@ -26130,7 +26141,7 @@ function nogoDrawData(){
   return {show: nogoShow, ready: !!nogo.ready, enf: {...(nogo.enf || {})}, floorDr: nogoDR(), surveyDr: depthRange(),
           hasPat: !!currentPattern(), airNeed: airNeedM(),
           unreadAll: [...(nogo.unread || []), ...((corridorRead && corridorRead.unread) || [])],   // + the corridor's (step 3)
-          chartInk: {lines: chartInk.lines || [], areas: chartInk.areas || []}};
+          chartInk: {lines: chartInk.lines || [], areas: chartInk.areas || []}, gaps: nogo.gaps || []};
 }
 function drawNogo(toScreen, ctx){ clDrawNogo(toScreen, ctx, {...nogoDrawData(), features: nogo.features, depthExcluded, hazPassable}); }
 // Lateral channel marks (buoys/beacons) the console uses to define the channel:
@@ -27967,7 +27978,7 @@ async function punchChartOwn(ask){
     const whyNot = !d ? "the console gave no answer it could use to the chart read (" + note.why + ")"
                  : d.error ? String(d.error)
                  : (!d.band && (d.unread_failed || []).length) ? String(d.note || "the chart there could not be read")
-                 : null;
+                 : chartReplyWhy(d);
     if(whyNot){
       said.push({...boxRec, ok: false, why: String(whyNot).slice(0, 200)});
       logClient("punch_chart", {...rec, state: "failed", at: i + 1, boxes: said, ms: Date.now() - t0});
@@ -29675,10 +29686,13 @@ async function punchOut(cut, slicer){
       // (an older copy of a chart in use, in the words the model's own read says it in; and a chart that is not NOAA's)
       + (own.chart.stale.length ? ` - ⚠ OLDER CHART IN USE: ${own.chart.stale[0]}` : ``)
       + (own.chart.world.length ? ` - ⚠ ${sourceSay(own.chart.world)}` : ``);
+    // ... and what those boxes' chart could not give whole. The model's own chart says it on the Nogo row (damagedSay).
+    const ownHurt = ownN && typeof damagedSay === "function" ? damagedSay(ko.damaged) : null;
     const ownThrough = ownN && own.chart.unread.length ? linesThrough(src, own.chart.unread) : null;
     $("#sp_hint").textContent=`Punched: ${src.length} lines → ${patClip.length} segments `+
       `(${depthLbl}, ${buffer} m buffer, −${turnMargin.toFixed(0)} m turn margin, ${ownSay || `nogo band ${bandWord(nogo.band)}`})`+
       (ownThrough && ownThrough.lines ? ` · ${punchPartLine(ownThrough, src.length)}` : ``)+
+      (ownHurt ? ` · ⚠ ${ownHurt.note}` : ``)+
       // THE WATER IT WAS CUT AT, AND WHERE THAT CAME FROM (2026-11-07): the survey's predicted low, which costs the
       // coverage only high water reaches - said, as every other dropped meter on this line is.
       ` · ${(patFunnel && patFunnel.cut && patFunnel.cut.say) || punchLevelSay(cutAt.waterM, false, cutAt.held)}`+
@@ -29857,9 +29871,11 @@ async function punchOut(cut, slicer){
     else { clearViolation(); showBanner("Chart-feature planning aid — ENC scale/currency varies; NOT hydrographic-certified. The operator remains responsible for the survey plan."); }
     // ⚠ LINES OVER WATER THE BOXES DID NOT READ ARE SAID LAST, so it is the banner standing (the one before it is in the
     // HISTORY): no chart covers that water, or its chart could not be read, and the lines are as drawn there.
+    if(ownHurt && ownHurt.k) showBanner("Punch Out: " + DAMAGED_BANNER + " — " + ownHurt.text);
     if(ownThrough && ownThrough.lines) showBanner(punchPartSay(ownThrough, src.length, ownN));
     if(ownN) logClient("punch_chart", {state: "punched", id: own.chart.id, boxes: ownN, lines: src.length, runs: patClip.length,
                                        features: own.chart.features.length, clip_ms: Math.round(clipMs),
+                                       ...(ownHurt ? {damaged: ko.damaged.shapes, damaged_keepouts: ownHurt.k} : {}),
                                        lines_unread: ownThrough ? ownThrough.lines : 0,
                                        squares_unread: ownThrough ? ownThrough.squares : 0,
                                        squares_failed: ownThrough ? ownThrough.failed : 0,

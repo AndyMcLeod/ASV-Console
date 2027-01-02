@@ -1679,7 +1679,10 @@ export function flowBlockAlong(a, b, frame, ko) {
 //   * a LINE that lost its end has one corner beside the gap and no circle to draw: it is shorter by what was lost;
 //   * THE MODEL SAYS WHAT IT MET: `damaged` counts the shapes, the ones lost, the corners, how many were keep-outs
 //     under the rules in force, and where the first few are.
-// Not judged here: a corner that IS two numbers and is wrong. Nothing in a chart says so.
+//   * A CORNER FAR FROM BOTH CORNERS BESIDE IT, WHERE THOSE TWO LIE CLOSE TOGETHER, IS NOT READ (STRAY_DEG): the shape
+//     runs out to it and straight back, which no coast, pier or depth area does. A corner written 0, 0 is one. Left in,
+//     the corner it stood for was lost and nothing covered it.
+// Not judged here: any other corner that IS two numbers and is wrong. Nothing in a chart says so.
 /** The kind a gap's cover is refused as. */
 export const GAP_KIND = 'a gap in a charted shape that could not be read whole';
 /** The damaged features a model names, at most: the first it met. */
@@ -1691,19 +1694,53 @@ export function cornerReadable(c) {
     && Math.abs(c[0]) <= 360 && Math.abs(c[1]) <= 90;       // (a NaN fails both comparisons, an infinity the first)
 }
 
+/** A corner is a stray when it is farther than this from both corners beside it, degrees of latitude (1 is 111 km), and
+ *  they are nearer each other than STRAY_RATIO of that. Both, because a chart drawn at the coarsest scale has true edges
+ *  hundreds of kilometers long; only a shape that goes out and straight back is refused. asv_console.py has the same two. */
+export const STRAY_DEG = 1;
+export const STRAY_RATIO = 0.1;
+/** How far apart two corners that read are, in degrees of latitude - the short way round the 180th meridian. */
+function apartDeg(a, b) {
+  const dx = Math.abs(a[0] - b[0]) % 360;
+  return Math.hypot((dx > 180 ? 360 - dx : dx) * Math.cos((a[1] + b[1]) / 2 * Math.PI / 180), a[1] - b[1]);
+}
+/** The stray corners of a ring (`closed`) or a line, as a Set of the corners themselves, or null for none. */
+function strays(src, closed) {
+  const on = src.filter(cornerReadable);
+  if (closed && on.length > 1 && on[0][0] === on[on.length - 1][0] && on[0][1] === on[on.length - 1][1]) on.pop();
+  const n = on.length;
+  let out = null;
+  for (let i = 0; n > 2 && i < n; i++) {
+    if (!closed && (i === 0 || i === n - 1)) continue;            // (a line's end has one corner beside it)
+    const a = on[(i + n - 1) % n], c = on[i], b = on[(i + 1) % n];
+    const near = Math.min(apartDeg(a, c), apartDeg(c, b));
+    if (near > STRAY_DEG && apartDeg(a, b) < STRAY_RATIO * near) (out = out || new Set()).add(c);
+  }
+  // (a ring's last corner repeats its first: one corner, written twice)
+  if (out && closed) for (const c of src) if (cornerReadable(c) && c[0] === on[0][0] && c[1] === on[0][1] && out.has(on[0])) out.add(c);
+  return out;
+}
+
 /** One ring (`closed`) or one line of chart corners as it can be read: null when every corner reads - the shape is
  *  used as it is, and nothing is copied - else {pts, cover, bad}. `pts`: the corners that read, in order, or [] where
  *  too few are left to keep the shape. `cover`: [a, b] for each gap (the two corners beside it) and [a] for each corner
  *  left alone. `bad`: the corners that do not read. */
 function readShape(src, closed) {
   if (!Array.isArray(src)) return { pts: [], cover: [], bad: 1 };
-  let bad = 0;
-  for (const c of src) if (!cornerReadable(c)) bad++;
+  let bad = 0, jump = false, was = null;
+  for (const c of src) {
+    if (!cornerReadable(c)) { bad++; continue; }
+    if (was && (Math.abs(c[1] - was[1]) > STRAY_DEG || Math.abs(c[0] - was[0]) > STRAY_DEG)) jump = true;
+    was = c;
+  }
+  const stray = jump ? strays(src, closed) : null;       // (asked only of a shape with an edge that long)
+  const reads = stray ? (c) => cornerReadable(c) && !stray.has(c) : cornerReadable;
+  if (stray) bad += src.filter((c) => stray.has(c)).length;
   if (!bad) return null;
   const pts = [], cover = [];
   let last = null, open = false, lead = false;    // the last corner read; corners lost since it; corners lost before any
   for (const c of src) {
-    if (!cornerReadable(c)) { if (last) open = true; else lead = true; continue; }
+    if (!reads(c)) { if (last) open = true; else lead = true; continue; }
     if (open) cover.push([last, c]);
     open = false;
     pts.push(c);
@@ -1763,7 +1800,18 @@ export function readableFeatures(feats) {
   if (!Array.isArray(feats)) feats = Array.from(feats || []);     // (any list: read as one, never passed by)
   let out = feats;
   for (let i = 0; i < feats.length; i++) {
-    const f = feats[i], g = f && f.geometry;
+    let f = feats[i];
+    // AN ENTRY THAT IS NO FEATURE (a null, a word, a list) is one lost shape: a feature of no role stands in its place,
+    // so the list keeps its length and every reader after this is handed a feature. Nothing says what it was, so the
+    // model counts it among its keep-outs (`unread`, buildKeepouts).
+    if (!f || typeof f !== 'object' || Array.isArray(f)) {
+      const geometry = { type: 'MultiPoint', coordinates: [] };
+      MENDED.set(geometry, { shapes: 1, lost: 1, corners: 0, cover: [], at: null });
+      f = { role: null, cls: null, props: {}, geometry, unread: true };
+      if (out === feats) out = feats.slice();
+      out[i] = f;
+    }
+    const g = f.geometry;
     if (!g) continue;
     let h = MENDED.get(g);               // (mended by an earlier read: it reads whole now, and counts as it did then)
     if (!h) {
@@ -1914,6 +1962,7 @@ export function buildKeepouts(frame, feats, opts = {}) {
   };
   for (const f of feats || []) {
     const g = f.geometry, r = f.role;
+    if (f.unread) { keepHurt(f); continue; }             // (an entry that was no feature: readableFeatures)
     // AIDS BY ROLE (2026-12-03, aids.js aidRole): every aid that is not a lateral mark is listed in `aids` - its role,
     // whether it floats, its name - whatever the hazard toggle says, as the lateral marks are collected (turning hazards
     // off does not take the safe water away); and a keep-out point it makes carries the same role.
@@ -2292,7 +2341,7 @@ export function deepKeepouts(frame, feats, opts = {}) {
     const grid = fileList(fl.concat(polys));
     for (const q of snd) {
       let inside = false;
-      for (const p of grid.get(gridCell(Math.floor(q.e / GRID_CELL_M), Math.floor(q.n / GRID_CELL_M))) || NO_FEATURES) {
+      for (const p of filedAt(grid, gridCell(Math.floor(q.e / GRID_CELL_M), Math.floor(q.n / GRID_CELL_M)))) {
         if (!inBB(q, p.bb, 0) || !ringInside(q, p.ring)) continue;
         if (ringDist(q, p.ring, true, berth) >= berth) { inside = true; break; }
       }
@@ -2324,17 +2373,23 @@ export const GRID_PAD_M = 100;
 export const GRID_MIN = 16;
 export const GRID_AFTER = 64;
 export const GRID_WIDE_CELLS = 64;
+// ⚠ A FEATURE WHOSE BOX COVERS MORE THAN GRID_FILE_MAX CELLS IS IN EVERY CELL'S ANSWER, NOT FILED IN EACH (2027-01-02).
+// Filing one wide enough ended the build in "Map maximum size exceeded", and with no model nothing is routed. 40,000
+// cells is a box 50 km square: the chart is read in tiles of 28 km, and the shapes in them are seldom wider.
+export const GRID_FILE_MAX = 40000;
 const GRID = new WeakMap();
 const NO_FEATURES = [];
 const gridCell = (gx, gy) => (gx + 1048576) * 2097152 + (gy + 1048576);
-/** `list` filed by cell: Map(cell -> the features whose grown box touches it, in the list's order). */
+/** `list` filed by cell: `cells`, a Map(cell -> the features whose grown box touches it, in the list's order), and `wide`,
+ *  the features too wide to file. Read through filedAt. */
 function fileList(list) {
-  const g = new Map();
+  const g = new Map(), wide = [];
   for (const f of list) {
     const r = (f.r || 0) + GRID_PAD_M;
     const bb = f.bb || { x0: f.e, x1: f.e, y0: f.n, y1: f.n };
     const gx0 = Math.floor((bb.x0 - r) / GRID_CELL_M), gx1 = Math.floor((bb.x1 + r) / GRID_CELL_M);
     const gy0 = Math.floor((bb.y0 - r) / GRID_CELL_M), gy1 = Math.floor((bb.y1 + r) / GRID_CELL_M);
+    if ((gx1 - gx0 + 1) * (gy1 - gy0 + 1) > GRID_FILE_MAX) { wide.push(f); continue; }
     for (let gx = gx0; gx <= gx1; gx++) {
       for (let gy = gy0; gy <= gy1; gy++) {
         const k = gridCell(gx, gy);
@@ -2343,7 +2398,17 @@ function fileList(list) {
       }
     }
   }
-  return g;
+  return { cells: g, wide, whole: new Map(), order: wide.length ? new Map(list.map((f, i) => [f, i])) : null };
+}
+/** What `g` (fileList) holds for the cell `k`: the features filed there and the wide ones, in the list's order. A cell's
+ *  answer with a wide feature in it is put together once and kept. */
+function filedAt(g, k) {
+  const c = g.cells.get(k);
+  if (!g.wide.length) return c || NO_FEATURES;
+  if (!c) return g.wide;
+  let w = g.whole.get(k);
+  if (!w) g.whole.set(k, w = c.concat(g.wide).sort((a, b) => g.order.get(a) - g.order.get(b)));
+  return w;
 }
 function gridOf(list) {
   let x = GRID.get(list);
@@ -2357,7 +2422,7 @@ function nearIn(list, p, R) {
   if (list.length < GRID_MIN) return list;
   const g = gridOf(list);
   if (!g) return list;
-  if (R <= GRID_PAD_M) return g.get(gridCell(Math.floor(p.e / GRID_CELL_M), Math.floor(p.n / GRID_CELL_M))) || NO_FEATURES;
+  if (R <= GRID_PAD_M) return filedAt(g, gridCell(Math.floor(p.e / GRID_CELL_M), Math.floor(p.n / GRID_CELL_M)));
   const w = R - GRID_PAD_M;
   if (!Number.isFinite(w) || !Number.isFinite(p.e) || !Number.isFinite(p.n)) return list;
   const gx0 = Math.floor((p.e - w) / GRID_CELL_M), gx1 = Math.floor((p.e + w) / GRID_CELL_M);
@@ -2366,8 +2431,7 @@ function nearIn(list, p, R) {
   const seen = new Set();
   for (let gx = gx0; gx <= gx1; gx++) {
     for (let gy = gy0; gy <= gy1; gy++) {
-      const c = g.get(gridCell(gx, gy));
-      if (c) for (const f of c) seen.add(f);
+      for (const f of filedAt(g, gridCell(gx, gy))) seen.add(f);
     }
   }
   return [...seen];

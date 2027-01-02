@@ -341,7 +341,7 @@ const PAGE_FUNCS = ["punchOut", "lateKeeps", "currentPattern", "surveyPattern", 
   "patSourceAll", "patOnlyIdx", "patSourceIdx",
   // THE CHART IN BOXES (2026-12-21), the model's own read beside it, and an area's lines
   "encBbox", "ensureNogoArea", "encSpanRefusal", "encReadMs", "corridorAsk", "corridorReply", "corridorFailure",
-  "punchOwnDrop", "punchOwnNote", "punchNotTrimmed", "punchOwnAskAgain", "punchBoxAsk", "chartFeatures", "punchChartOwn",
+  "punchOwnDrop", "punchOwnNote", "punchNotTrimmed", "punchOwnAskAgain", "punchBoxAsk", "chartFeatures", "chartReplyWhy", "damagedSay", "punchChartOwn",
   "untrimmedSurveys", "untrimmedRefusal",
   "clipToPoly", "planRef", "areaRingGrid", "areaHoleGrids", "deferOutlineKo", "deferHighDR", "patUnpunchedRuns", "areaPattern"];
 const PAGE_DECLS = [/^let areaList = null, [^;]*;/m, /^const NO_LEAD = [^;]*;/m, /^const LEAD_GIVE = [^;]*;/m, /^const MAX_SURVEY_LINES = [^;]*;/m,
@@ -361,7 +361,7 @@ const PAGE_DECLS = [/^let areaList = null, [^;]*;/m, /^const NO_LEAD = [^;]*;/m,
   /^const ENC_MAX_SPAN_DEG = [^;]*;/m, /^const ENC_READ_MIN_MS = [^;]*;/m, /^const ENC_READ_TILE_DEG = [^;]*;/m,
   /^const CORRIDOR_ASK_MS = [^;]*;/m, /^const CHART_READ_GONE_MS = [^;]*;/m, /^const bbUnion = [^;]*;/m,
   /^let punchOwn = [^;]*;/m, /^let punchOwnSeq = [^;]*;/m, /^let punchOwnSaid = [^;]*;/m,
-  /^const AREA_SLIVER_M = [^;]*;/m, /^const AREA_EDGE_M = [^;]*;/m, /^let areaHoleMemo = [^;]*;/m, /^let areaGridMemo = [^;]*;/m];
+  /^const DAMAGED_BANNER = [^;]*;/m, /^const AREA_SLIVER_M = [^;]*;/m, /^const AREA_EDGE_M = [^;]*;/m, /^let areaHoleMemo = [^;]*;/m, /^let areaGridMemo = [^;]*;/m];
 
 const O = { lat: (T01.S + T01.N) / 2, lon: (T01.W + T01.E) / 2 };
 function makeWorld(opts) {
@@ -385,7 +385,7 @@ function makeWorld(opts) {
   // eslint-disable-next-line no-new-func
   const W = new Function("G", "U", "ST", "S", "T", "PS", "C", "GU", "GEOM", "SV", "SK", "CS", "PB", "$", "document", "log", "HOOK", "CO", "O",
     "\"use strict\";\n"
-    + "const {azTo, distTo, atDA, llEN, fromEN, toEN, planeFrame, M_PER_DEG_LAT} = G; const {fmtDist, fmtDur} = U; const {V, nogo, sea} = ST;\n"
+    + "const {azTo, distTo, atDA, llEN, fromEN, toEN, planeFrame, M_PER_DEG_LAT} = G; const {fmtDist, fmtDur, fmtLL} = U; const {V, nogo, sea} = ST;\n"
     + "const {MAX_HALF_M, SKEW_LIMIT_DEG, minTurnRadiusM, shortenSeg, SPEED_CMD_LATENCY_S, easeOffered} = T;\n"
     + "const {turnWithRetry, joinBreaches} = T; const {acrossTrackM, bboxContains, ringGrid, segInt, pinp, lerpLL} = GEOM; const {slowLaw, slowLeadM} = CO;\n"
     + "const {channelLaneRoute, channelSpanKeepouts, channelTurnKeepouts, junctionKnot, pruneJunctionKnots,"
@@ -694,6 +694,31 @@ const last = (a) => a[a.length - 1];
                 && Math.abs(g.punchOwn.frame.lat - (need.S + need.N) / 2) < 1e-4 && Math.abs(g.punchOwn.frame.lon - (need.W + need.E) / 2) < 1e-4,
           () => w.log.folds.length + " folds; the frame at " + g.punchOwn.frame.lat.toFixed(3) + ", " + g.punchOwn.frame.lon.toFixed(3));
     void res;
+  }
+  // 5f. A BOX WHOSE CHART COULD NOT BE READ WHOLE (2027-01-02): the cape with its south-east corner lost, the sea's own ring
+  // whole; then the sea alone damaged, which is no keep-out; then a reply that names its chart and has no list
+  {
+    const lose = (f) => ({ ...f, geometry: { ...f.geometry, coordinates: f.geometry.coordinates.map((r) => r.map((c, i) => (i === 1 ? [null, null] : c))) } });
+    const said = async (oid) => { const w = makeWorld({ enc: (u) => { const d = answer(CHART, boxOfUrl(u));
+        d.features = d.features.map((f) => (f.oid === oid ? lose(f) : f)); return reply(d); } }); linesOver(w, STRIP, SPACING); await w.punchNow();
+      const rec = w.log.client.filter((x) => x.k === "punch_chart" && x.d.state === "punched").pop();
+      return { hint: last(w.log.hints.filter((h) => /^Punched:/.test(h))) || "", banner: last(w.log.banners) || "", banners: w.log.banners.filter((b) => /CHART DAMAGED/.test(b)),
+               d: rec && rec.d, clip: w.get().patClip }; };
+    const hurt = await said("L-west"), sea = await said("D-sea"), whole = await said(null);
+    check("5f. WHAT THE BOXES' CHART COULD NOT GIVE WHOLE IS SAID OF THE PUNCH: counted under the card, and a keep-out among it on "
+          + "the banner left standing, with what it means; in the record; damage that is no keep-out is counted and raises no "
+          + "banner; a chart read whole says nothing of it",
+          () => / · ⚠ CHART DAMAGED: 1 shape\(s\) not read whole, 1 of them keep-out\(s\)/.test(hurt.hint)
+                && /^Punch Out: ⚠ CHART DAMAGED — 1 charted shape\(s\) could not be read whole: .*check the chart by eye before she goes near it\.$/.test(hurt.banner)
+                && hurt.banners.length === 1 && hurt.d.damaged === 1 && hurt.d.damaged_keepouts === 1 && hurt.clip.length >= 15
+                && / · ⚠ CHART DAMAGED: 1 shape\(s\) not read whole, 0 of them/.test(sea.hint) && sea.banners.length === 0 && sea.d.damaged_keepouts === 0
+                && !/DAMAGED/.test(whole.hint) && whole.banners.length === 0 && !("damaged" in whole.d),
+          () => JSON.stringify([hurt.hint.slice(-160), hurt.banner.slice(0, 120), hurt.d && hurt.d.damaged, sea.hint.slice(-120), sea.banners.length, whole.banners.length]));
+    const w = makeWorld({ enc: (u) => { const d = answer(CHART, boxOfUrl(u)); if (boxOfUrl(u).W === SEAM) delete d.features; return reply(d); } });
+    linesOver(w, STRIP, SPACING); await w.punchNow();
+    check("5g. A BOX ANSWERED WITH NO LIST OF FEATURES ends the punch, not trimmed, in words - it is not a box of open water",
+          () => w.get().patClip === null && /box 2 of 2: .*a reply that was not a chart/.test(w.get().patNoChart || ""),
+          () => String(w.get().patNoChart).slice(0, 200));
   }
 
   // ══ 6. THE SAME RULES AS ONE BOX ═════════════════════════════════════════════════════════════════════════

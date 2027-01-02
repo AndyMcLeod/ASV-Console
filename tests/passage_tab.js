@@ -369,7 +369,7 @@ function gotoWorld(o) {
       const buildKeepouts = (fr, enf, dr, feats) => { w.built.push(feats.length); return {polys: feats}; };
       const buildMargin = () => "MARGIN";
       ${grab("corridorReply")} ${grab("corridorFailure")} ${grab("corridorAsk")}
-      ${grab("chartFeatures")}
+      ${grab("chartFeatures")} ${grab("chartReplyWhy")}
       ${grab("passageEndWorld")}
       return passageEndWorld;`)(w, reply, o, readableFeatures);
     const p = f(pts);
@@ -384,15 +384,17 @@ function gotoWorld(o) {
   const big = await worldOf({ band: "x", features: [] }, [{ lat: 43, lon: -71 }, { lat: 43, lon: -68.5 }]);
   const part = await worldOf({ band: "harbour", features: [], partial: ["Depth_Area"] }, PTS);
   const none = await worldOf({ error: "ENC offline (no cache for this area)" }, PTS);
+  const noList = await worldOf({ band: "harbour", partial: [] }, PTS);      // (a chart named, and no list of features: 2027-01-02)
   check("5. A CHART READ OF ITS OWN: the section's box padded PASSAGE_END_PAD_M, read at the hull's floor, built into a model "
         + "with its margin layer and its unread squares (failed ones marked) - the page's own model untouched; one too wide "
-        + "for an extract, one missing a layer, one the console could not read - refused in words, nothing built",
+        + "for an extract, one missing a layer, one the console could not read, one with no list of features - refused in words, nothing built",
         () => good.out && good.out.ko && good.out.ko.margin === "MARGIN" && good.w.built[0] === 2 && good.w.urls.length === 1
               && /min_depth=3\.15$/.test(good.w.urls[0]) && Math.abs(bbox.S - (43.6 - padLat)) < 1e-9 && Math.abs(bbox.N - (43.65 + padLat)) < 1e-9
               && good.out.unread.length === 2 && good.out.unread[0].failed === false && good.out.unread[1].failed === true && good.out.buffer === 3
               && /^its chart would take an extract of/.test(big.out.error) && big.w.urls.length === 0
               && part.out.error === "its chart arrived without Depth_Area" && part.w.built.length === 0
-              && /could not be read \(ENC offline/.test(none.out.error),
+              && /could not be read \(ENC offline/.test(none.out.error)
+              && noList.out.error === "its chart could not be read (a reply that was not a chart)" && noList.w.built.length === 0,
         () => JSON.stringify({ good: good.out && { bbox, unread: good.out.unread }, big: big.out, part: part.out, none: none.out }).slice(0, 400));
   // 5c. THE END'S CHART READ HAS AN END (2026-11-15, residual 2 of the corridor wait's reviews): the fetch was bare - a
   // console that never answered held the plan (passageBusy, homeFlight) for good. Bounded by PASSAGE_END_READ_MS and

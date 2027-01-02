@@ -18,6 +18,42 @@ Four spans, after the handoffs written since:
 
 <!-- new handoffs go here, the newest first -->
 
+## 2027-01-02 — ITEMS 50, 51 AND 52 OF THE PLAN, IN ONE COMMIT: DAMAGED CHART SHAPES, THE REST
+
+Item 3 made a corner that is no position safe where the keep-out model is built. These three are what it left. None has
+been seen on a chart that was read: the 32,457 shapes of the 49 tiles kept on this PC hold none.
+
+**Item 50, a corner that reads and lies far off.** An island with one corner written 0, 0 was a needle 8,000 km long.
+Its own corner was lost and nothing was said. Its box was then filed in every 250 m cell it covers, which ended the
+build in "Map maximum size exceeded" once the list had been asked 64 times: no model, and nothing routed. Now such a
+corner is lost like one that is no position. The rule is relative, so that a true long edge is not damage: the corner
+is over 1 degree (111 km) from both corners beside it, and those two are nearer each other than a tenth of that. The
+longest edge in the kept tiles is 27.8 km, for a tile is a quarter of a degree. Two corners far off in a row are not
+judged, and a shape wider than 50 km on a side is not filed at all: it is in every cell's answer, in the list's order.
+
+**Item 51, the console's own readers.** What catches a raise there was traced. In the passage grid it failed the child
+that reads the tile, so the whole tile was unread and was read again at each ask. In a feature's box it ended the whole
+chart read with a 502. A value that is not a number went out as a word `JSON.parse` refuses, and the page had no chart.
+Each was told as a read that failed, never as clear water, so the cost was a chart lost for one bad corner. Now
+`_read_shape` reads a shape by the page's rules, the grid covers each gap at the shape's own danger and counts it in its
+header, the cutter keeps a damaged feature whole, and such a value leaves as null.
+
+**Item 52, what was left on the page.** The cover over a gap is drawn on the NOGO layer with a dashed edge. A punch over
+chart boxes of its own says the damage they held, with a banner where a keep-out is among it. A passage's plan says how
+many shapes along it could not be read whole. An entry of a chart's list that is no feature threw in the build; it is one
+lost shape now, counted a keep-out, for nothing says what it was. And a reply that named its chart and had no list of
+features read as open water, unsaid: it is a read that failed now, at each of the page's five chart reads.
+
+**Proven by mutation.** 60 changes to the code, one at a time on copies, each caught by a named check. Seven survived the
+first round, and the checks were made stricter until they did not.
+
+**A check that raced the clock.** `tests/berth_way_out.js` 5i failed in the hook's first run, with two other suites running
+beside it. It asks for a way in with the search's time already spent, and the time the lead then has for itself ran out on a
+busy PC. Those three legs are asked with the clock standing still now. Nothing in the search changed.
+
+**Its state:** on branch `plan/outstanding-2027-01-01`; the commit and the hook's run are named in the entry that
+follows this one in time (a Markdown-only commit). Next is item 53 alone, a throw in the chart's drawing.
+
 ## 2027-01-02 — ITEM 6 OF THE PLAN, THE DESIGN: A GUARD IN THE CONSOLE
 
 A document and no code: `docs/console-guard-design-2027-01-02.md`. The guard, the governor and the answers to traffic run

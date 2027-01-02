@@ -495,13 +495,15 @@ export function routeLengthM(pts) {
  * THE PASSAGE: `points` [{lat, lon, port}] - her start, the drawn points, the arrival; `port` true for her start, the
  * fuel stops and the arrival - planned leg by leg over `grids` (decoded) at the floor `floorDm`. Returns
  *
- *   {legs: [{i, from, to, pts: [{lat, lon}], lengthM, narrow: [...], error?, at?}], lengthM, ports: [{lat, lon}]}
+ *   {legs: [{i, from, to, pts: [{lat, lon}], lengthM, narrow: [...], error?, at?}], lengthM, ports: [{lat, lon}],
+ *    damaged: how many charted shapes of the grids could not be read whole (asv_console.py _tile_grid covers each gap)}
  *
  * A leg that cannot be planned carries `error` ("unread": an end off the chart read; "blocked": no water way within
  * the tiles read; "too_long") and `at`, the point it is about; the rest are still planned.
  */
 export function planPassage({ grids, floorDm, airDm = 0, points, sectionM = SECTION_M, openWater = true }) {
-  const field = buildField(grids.map((g) => (g.head ? g : decodeGrid(g))), floorDm, airDm, { openWater });
+  const open = grids.map((g) => (g.head ? g : decodeGrid(g)));
+  const field = buildField(open, floorDm, airDm, { openWater });
   const cells = points.map((p) => ({ ...cellOf(p), port: !!p.port, lat: p.lat, lon: p.lon }));
   const legs = [];
   let total = 0;
@@ -522,7 +524,7 @@ export function planPassage({ grids, floorDm, airDm = 0, points, sectionM = SECT
                 narrow: narrowStretches(field, taut, ports) });
   }
   const out = { legs, lengthM: total, ports: points.filter((p) => p.port).map((p) => ({ lat: p.lat, lon: p.lon })),
-                openWater: field.openWater };
+                openWater: field.openWater, damaged: open.reduce((n, g) => n + (g.head.damaged || 0), 0) };
   if (!legs.some((g) => g.error)) out.sections = cutSections(field, legs, points, sectionM);
   return out;
 }

@@ -299,7 +299,7 @@ import(${JSON.stringify(pathToFileURL(WPATH).href)}).then(() => parentPort.postM
     const src = "const SKIN_WORKER_TIMEOUT_MS = 60;\nlet skinWorker = null, skinWorkerOff = false, skinJobSeq = 0;\nconst skinJobWaiting = new Map();\n"
       + "const encLayer = {}, nogoLayer = {}, lawLayer = {};\n"           // the layers the worker draws (none asked here)
       + READ_BOUND
-      + ["skinWorkerUsable", "skinWorkerDown", "skinWorkerGet", "skinJobStart", "skinOffThread", "chartFeatures", "fetchENCBbox"].map(grabFn).join("\n")
+      + ["skinWorkerUsable", "skinWorkerDown", "skinWorkerGet", "skinJobStart", "skinOffThread", "chartFeatures", "chartReplyWhy", "fetchENCBbox"].map(grabFn).join("\n")
       + "\nreturn {fetchENCBbox, skinOffThread};";
     const api = new Function("Worker", "TextDecoder", "fetch", "sea", "skinOverHarbour", "logClient", "JSON", "readableFeatures", src)(
       opts.noWorker ? undefined : FakeWorker, TextDecoder, fetchStub, sea, S.skinOverHarbour, (k, d) => w.logged.push([k, d]),
@@ -321,7 +321,7 @@ import(${JSON.stringify(pathToFileURL(WPATH).href)}).then(() => parentPort.postM
       const src2 = "const SKIN_WORKER_TIMEOUT_MS = 60;\nlet skinWorker = null, skinWorkerOff = false, skinJobSeq = 0;\nconst skinJobWaiting = new Map();\n"
         + "const encLayer = {}, nogoLayer = {}, lawLayer = {};\n"
         + READ_BOUND
-        + ["skinWorkerUsable", "skinWorkerDown", "skinWorkerGet", "skinJobStart", "skinOffThread", "chartFeatures", "fetchENCBbox"].map(grabFn).join("\n")
+        + ["skinWorkerUsable", "skinWorkerDown", "skinWorkerGet", "skinJobStart", "skinOffThread", "chartFeatures", "chartReplyWhy", "fetchENCBbox"].map(grabFn).join("\n")
         + "\nreturn {fetchENCBbox, skinOffThread};";
       const api2 = new Function("Worker", "TextDecoder", "fetch", "sea", "skinOverHarbour", "logClient", "JSON", "readableFeatures", src2)(
         Worker2, TextDecoder, async () => ({ json: async () => JSON.parse(JSON.stringify(PLAIN)), arrayBuffer: async () => bytes(PLAIN) }),

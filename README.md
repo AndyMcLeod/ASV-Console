@@ -2791,14 +2791,20 @@ manual 9.8.3).
    silently missed.)
 
    **A charted shape with a corner that is not a position is never read as clear water.**
-   Every chart corner is read before the model is built from it. A shape is kept from the
-   corners that read, each gap in a keep-out is covered by a circle on the two corners
-   beside the gap, and the Nogo row reads `· DAMAGED` in amber. Its tooltip says how many
-   shapes, how many of them are keep-outs and where the first is, and one `⚠ CHART DAMAGED`
-   banner is raised for a damaged keep-out. The circle is a cover, not a bound: the water
-   by a damaged keep-out is not known to be clear, so check the chart there by eye. The
-   chart is made readable where it arrives, on the page and in its chart worker, so the
-   drawing is handed the same corners the model is (`tests/damaged_shapes.js`).
+   Every chart corner is read before the model is built from it. A corner more than a
+   degree (111 km) from both corners beside it, which are themselves close together, does
+   not read either: it is not where the shape is. A shape is kept from the corners that
+   read, each gap in a keep-out is covered by a circle on the two corners beside the gap,
+   and the Nogo row reads `· DAMAGED` in amber. Its tooltip says how many shapes, how many
+   of them are keep-outs and where the first is, and one `⚠ CHART DAMAGED` banner is raised
+   for a damaged keep-out. Each circle is drawn on the `NOGO` layer with a dashed edge. The
+   circle is a cover, not a bound: the water by a damaged keep-out is not known to be
+   clear, so check the chart there by eye. A Punch Out over chart boxes of its own says the
+   damage those boxes held, and a passage's plan how many shapes along it could not be read
+   whole: the coarse grid it is planned on covers each gap too. The chart is made readable
+   where it arrives, on the page and in its chart worker, so the drawing is handed the same
+   corners the model is (`tests/damaged_shapes.js`, `tests/punch_boxes.js` 5f,
+   `tests/passage_grid.py` 1e-1g).
 
    **How the plan becomes the route the boat runs.** The plan runs in the order its
    waypoints were committed, and nothing re-orders it afterwards — not Upload, not the

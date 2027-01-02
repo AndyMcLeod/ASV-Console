@@ -146,19 +146,24 @@ order.
     box covers, and a wide enough box ends the filing in "Map maximum size exceeded" (`fileList`): the build
     throws, the page says the chart read failed, and nothing is routed. The circle over a gap between two corners
     far apart is filed the same way. Done is: shown on a check; then such a shape is said as damaged and the model
-    is built. State: open.
+    is built. Shown: the build ended so once the list had been asked 64 times, and a corner written 0, 0
+    did it. State: built 2027-01-02 (items 50, 51 and 52 in one commit).
 51. **The console's own readers of chart corners.** The passage grid (`_tile_grid`) does arithmetic on each corner
     as it comes, and a corner that is not a number raises there. What catches that, and what the passage is told,
     was not traced. And the console writes a value that is not a number into its JSON as a word a browser refuses,
     so a chart read that holds one fails whole on the page. Done is: each traced and shown; then a damaged shape
-    is passed by or covered there as on the page, and said. State: open.
+    is passed by or covered there as on the page, and said. Traced: a raise in the grid failed
+    the child that reads the tile, so the whole tile was unread and was read again each time; one in a feature's
+    box ended the whole chart read with a 502; and a value that is not a number made the page refuse the whole reply.
+    Each was told as a read that failed, never as clear water. State: built 2027-01-02 (items 50, 51 and 52 in one commit).
 52. **What item 3 left on the page.** A chart read is made readable where it enters the page, so every reader
     there is handed corners that read. Left: the cover over a gap is in the model and is not drawn on the chart,
     so the operator is given a position and told to check by eye. A Punch Out over chart boxes of its own is
     trimmed against the covers and does not say the damage its boxes met. An entry of a chart's feature list that
     is no feature is not looked at, and a reply whose feature list is no list reads as a chart with nothing in
     it, unsaid. Done is: the cover drawn, the punch's damage said, and the other two shown on a check and mended
-    or shown harmless. State: open.
+    or shown harmless. Shown: an entry that is no feature threw, and a chart named with no
+    list read as open water. State: built 2027-01-02 (items 50, 51 and 52 in one commit).
 53. **A throw in the chart's drawing is a failed telemetry frame.** Seen on a live page while item 3 was built:
     the chart's drawing threw on every frame, the page counted each as failed and said CONSOLE FAULT, and it
     stopped reporting to the console, which is what stands her down. That answer is the safe one. What is open is

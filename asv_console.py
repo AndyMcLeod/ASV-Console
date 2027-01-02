@@ -7342,8 +7342,118 @@ def _geom_polys(g):
     return [c] if t == "Polygon" else list(c) if t == "MultiPolygon" else []
 
 
+# ── A CHART CORNER THAT CANNOT BE READ (2027-01-02; the page's rules, keepouts.js cornerReadable / readShape) ──
+# The passage grid, the cut at a finer chart's edge and the box of a feature did arithmetic on each corner as it came. One
+# that was not a number raised in the grid: the tile's child failed, and the whole tile was unread each time it was asked
+# for. Now each reads the corners that read. The same two rules as the page's: a corner that is not a place on the Earth, and
+# one that stands far off both corners beside it where those two lie close together.
+STRAY_DEG, STRAY_RATIO = 1.0, 0.1               # keepouts.js STRAY_DEG, STRAY_RATIO
+
+
+def _corner_reads(c):
+    """Is this chart corner two numbers, a place on the Earth? (A NaN fails both comparisons, an infinity the first.)"""
+    return (isinstance(c, (list, tuple)) and len(c) > 1 and type(c[0]) in (int, float) and type(c[1]) in (int, float)
+            and abs(c[0]) <= 360 and abs(c[1]) <= 90)
+
+
+def _apart_deg(a, b):
+    """How far apart two corners are, degrees of latitude, the short way round the 180th meridian."""
+    dx = abs(a[0] - b[0]) % 360
+    return math.hypot((360 - dx if dx > 180 else dx) * math.cos(math.radians((a[1] + b[1]) / 2)), a[1] - b[1])
+
+
+def _read_shape(src, closed):
+    """One ring (`closed`) or line of corners as it can be read: None when every corner reads, else (corners, cover):
+    the corners that read - none where too few are left to keep the shape - and for each gap (a, b), the corners beside it,
+    and (a,) for a corner left alone. keepouts.js readShape, the same answers (tests/passage_grid.py 1e)."""
+    if not isinstance(src, (list, tuple)):
+        return [], []
+    reads = [_corner_reads(c) for c in src]
+    on = [i for i, ok in enumerate(reads) if ok]
+    if any(abs(src[i][1] - src[j][1]) > STRAY_DEG or abs(src[i][0] - src[j][0]) > STRAY_DEG for i, j in zip(on, on[1:])):
+        xy = [tuple(src[i][:2]) for i in on]
+        if closed and len(xy) > 1 and xy[0] == xy[-1]:
+            xy.pop()
+        n, stray = len(xy), set()
+        for i in range(0 if closed else 1, n if closed else n - 1):
+            a, c, b = xy[i - 1], xy[i], xy[(i + 1) % n]
+            near = min(_apart_deg(a, c), _apart_deg(c, b))
+            if n > 2 and near > STRAY_DEG and _apart_deg(a, b) < STRAY_RATIO * near:
+                stray.add(i)
+        for k, i in enumerate(on):                  # (a ring's last corner repeats its first)
+            if k % max(1, n) in stray and (closed or k < n):
+                reads[i] = False
+    if all(reads):
+        return None
+    pts, cover, last, gap, lead = [], [], None, False, False
+    for c, ok in zip(src, reads):
+        if not ok:
+            gap, lead = gap or last is not None, lead or last is None
+            continue
+        if gap:
+            cover.append((last, c))
+        gap = False
+        pts.append(c)
+        last = c
+    if closed and len(pts) > 1 and (gap or lead):
+        cover.append((last, pts[0]))
+    if len(pts) >= (3 if closed else 2):
+        return pts, cover
+    return [], cover + [(c,) for c in pts]
+
+
+def _read_geom(g):
+    """A geometry as it can be read: (geometry, cover, shapes) - the geometry itself, [] and 0 where every corner reads.
+    `shapes`: how many of its rings, lines or points did not."""
+    t, co = (g or {}).get("type"), (g or {}).get("coordinates")
+    cover, hurt = [], 0
+
+    def one(src, closed):
+        nonlocal hurt
+        r = _read_shape(src, closed)
+        if r is None:
+            return src
+        hurt += 1
+        cover.extend(r[1])
+        return r[0]
+
+    def many(src, closed):
+        nonlocal hurt
+        if not isinstance(src, (list, tuple)):
+            hurt += 1
+            return []
+        return [one(s, closed) for s in src]
+    if co is None or t not in ("Point", "MultiPoint", "LineString", "MultiLineString", "Polygon", "MultiPolygon"):
+        return g, [], 0
+    if t == "Point":
+        return (g, [], 0) if _corner_reads(co) else ({"type": "MultiPoint", "coordinates": []}, [], 1)
+    if t == "LineString":
+        out = one(co, False)
+    elif not isinstance(co, (list, tuple)):
+        out, hurt = [], 1
+    elif t == "MultiPoint":
+        out = [c for c in co if _corner_reads(c)]
+        hurt = len(co) - len(out)
+    elif t == "MultiPolygon":
+        out = [many(p, True) for p in co]
+    else:
+        out = many(co, t == "Polygon")
+    return (dict(g, coordinates=out), cover, hurt) if hurt else (g, [], 0)
+
+
 def _geom_bbox(g):
-    """[W, S, E, N] over every coordinate of a GeoJSON geometry, or None for an empty one."""
+    """[W, S, E, N] over every coordinate of a GeoJSON geometry, or None for an empty one. Where a corner does not read,
+    over the corners that do."""
+    try:
+        b = _corners_bbox(g)
+    except (IndexError, TypeError):                 # a corner of one entry, or of something that is no number
+        b = [math.nan] * 4
+    if b is None or (b[0] >= -360 and b[1] >= -90 and b[2] <= 360 and b[3] <= 90):     # (a NaN fails each)
+        return b
+    return _corners_bbox(_read_geom(g)[0])
+
+
+def _corners_bbox(g):
     xs, ys = [], []
 
     def walk(c):
@@ -7653,6 +7763,8 @@ def _clip_feature(ft, rects):
         if r[0] <= b[0] and b[2] <= r[2] and r[1] <= b[1] and b[3] <= r[3]:
             return [ft]
     t, c, out = g.get("type"), g.get("coordinates"), []
+    if _read_geom(g)[2]:                            # a corner that does not read: not cut, kept whole for the page to say
+        return [ft]
     for r in hits:
         if t in ("Polygon", "MultiPolygon"):
             ps = []
@@ -8865,8 +8977,9 @@ def _grid_overhead(ft):
     return 0 if not vs else max(0, min(32000, int(round(min(vs) * 10))))
 
 
-def _tile_grid(got):
-    """A tile (fetch_enc_tile's dict) as its planning grid: (C, T, A) arrays of int16, row 0 the southern edge."""
+def _tile_grid(got, hurt=None):
+    """A tile (fetch_enc_tile's dict) as its planning grid: (C, T, A) arrays of int16, row 0 the southern edge. `hurt`, a
+    list, is given the count of each feature's shapes that could not be read whole."""
     from array import array
     N = ENC_GRID_N
     W, S, E, Nn = got["tile"]
@@ -8941,12 +9054,35 @@ def _tile_grid(got):
                     if v != GRID_HARD:
                         wet[j] = 1
 
+    def cover(gaps, v, over=False):
+        """The circle on the two corners beside each gap in a shape (keepouts.js GAP_KIND): every cell it touches, and
+        the centers it holds. A corner left alone is its own cell."""
+        for q in gaps:
+            p, q = q[0], q[-1]
+            mx, my = dx * 111320 * math.cos(math.radians((p[1] + q[1]) / 2)), dy * 111320      # a cell, meters
+            cx, cy = ((p[0] + q[0]) / 2 - W) / dx, ((p[1] + q[1]) / 2 - S) / dy                  # the middle, in cells
+            rm = math.hypot((p[0] - q[0]) / dx * mx, (p[1] - q[1]) / dy * my) / 2
+            for row in range(max(0, int(math.floor(cy - rm / my))), min(N - 1, int(math.floor(cy + rm / my))) + 1):
+                for col in range(max(0, int(math.floor(cx - rm / mx))), min(N - 1, int(math.floor(cx + rm / mx))) + 1):
+                    j = row * N + col
+                    if math.hypot((min(max(cx, col), col + 1) - cx) * mx, (min(max(cy, row), row + 1) - cy) * my) > rm:
+                        continue
+                    (mark_a if over else mark_t)(j, v)
+                    if not over and v < C[j] and math.hypot((col + 0.5 - cx) * mx, (row + 0.5 - cy) * my) < rm:
+                        C[j] = v
+
     for ft in got.get("features") or []:
         ft = _enc_retag(ft)                     # a tile kept before a class had its role is gridded by today's table
         r = ft.get("role")
-        g = ft.get("geometry") or {}
+        a, v = _grid_overhead(ft), _grid_danger(ft)
+        if a is None and v is None and r not in _GRID_DEPTH_ROLES:
+            continue
+        g, gaps, bad = _read_geom(ft.get("geometry") or {})
+        if bad and (a is not None or v is not None):
+            cover(gaps, v if a is None else a, over=a is not None)
+            if hurt is not None:
+                hurt.append(bad)
         ty, co = g.get("type"), g.get("coordinates")
-        a = _grid_overhead(ft)
         if a is not None:                       # OVERHEAD: the A layer only - the water under it is judged as ever
             if co and ty in ("Polygon", "MultiPolygon"):
                 for rings in ([co] if ty == "Polygon" else co):
@@ -8956,9 +9092,6 @@ def _tile_grid(got):
             elif co and ty in ("LineString", "MultiLineString"):
                 for ln in ([co] if ty == "LineString" else co):
                     walk(ln, a, mark_a)
-            continue
-        v = _grid_danger(ft)
-        if v is None and r not in _GRID_DEPTH_ROLES:
             continue
         if not co:
             continue
@@ -8990,7 +9123,8 @@ def _tile_grid(got):
 
 def _grid_bytes(got):
     """The grid file's bytes for a tile (the block header)."""
-    C, T, A = _tile_grid(got)
+    hurt = []
+    C, T, A = _tile_grid(got, hurt)
     if sys.byteorder != "little":
         C.byteswap()
         T.byteswap()
@@ -8999,6 +9133,8 @@ def _grid_bytes(got):
             "unread": got.get("unread") or [], "unread_failed": got.get("unread_failed") or [],
             "partial": got.get("partial") or [], "complete": bool(got.get("complete")),
             "read_at": got.get("read_at")}
+    if hurt:                                    # charted shapes not read whole: the page says them of a passage's plan
+        head["damaged"] = sum(hurt)
     hb = json.dumps(head).encode("utf-8")
     hb += b" " * (len(hb) % 2)                  # the arrays start on an even byte: an Int16Array needs it
     return b"ASVG" + struct.pack("<I", len(hb)) + hb + C.tobytes() + T.tobytes() + A.tobytes()
@@ -12092,10 +12228,18 @@ def _json_body_yielding(obj):
     (-80.09 W to -70.65 W, Erie to New Castle), which no single fetch should ever produce.
     Worth its own look; it is not the reason this function exists.
     """
-    out = bytearray()
-    for piece in json.JSONEncoder().iterencode(obj):
-        out += piece.encode("utf-8")
-    return bytes(out)
+    def body(o):
+        out = bytearray()
+        for piece in json.JSONEncoder(allow_nan=False).iterencode(o):
+            out += piece.encode("utf-8")
+        return bytes(out)
+    try:
+        return body(obj)
+    except ValueError:
+        # A VALUE THAT IS NO NUMBER IS WRITTEN null (2027-01-02, finite_only). The encoder writes the word NaN, which a
+        # browser refuses with the whole reply: one chart corner that was not a number, and the page had no chart. The
+        # page reads a null corner as the damage it is, and says it (keepouts.js cornerReadable).
+        return body(finite_only(obj))
 
 
 def _opt_float(v):

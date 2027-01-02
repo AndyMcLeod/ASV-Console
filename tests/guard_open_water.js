@@ -225,7 +225,7 @@ function readWorld() {
     // (a command's chart image reads, 2026-12-13: the budget and the water not read - the page's own)
     decl(/^const CHART_INK_BUDGET_MS = [^;]*;/m), decl(/^const CHART_INK_PAD_M = [^;]*;/m),
     ...["inkClock", "inkWait", "inkWhy", "inkUnread", "inkGone", "inkSpent", "inkTimed"].map(grab),
-    ...["bandWord", "encSpanRefusal", "keepEarlierClasses", "encReadMs", "commandReads", "chartFeatures", "fetchENCBbox", "skinOffThread",
+    ...["bandWord", "encSpanRefusal", "keepEarlierClasses", "encReadMs", "commandReads", "chartFeatures", "chartReplyWhy", "fetchENCBbox", "skinOffThread",
         "refoldInk", "inkNote", "inkFoldNow", "inkFoldMoved", "inkTileGrid", "foldChartInk", "modelFeatures",
         "featuresBboxRef", "rebuildNogo", "nogoReadout", "updateNogoUI", "nogoStatus", "refreshNogo", "resetForNewArea",
         "chartForSpawn", "applyWaterOffset", "maybeLatchBerth", "ensureChartInk", "readPlanInk", "ensureNogoCovers",

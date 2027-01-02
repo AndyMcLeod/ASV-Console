@@ -518,6 +518,10 @@ const POND = withPiles(...POND_PILES);
 
   // (a leg search on the armed model, and what it said: {lp, t})
   const leg = (ko, A, B, opts) => once(() => { const t = {}; return { lp: R.legPath(A, B, F, arm(ko), BUF, { tell: t, ...(opts || {}) }), t }; });
+  // ONE WHOSE BUDGET IS SPENT BEFORE IT STARTS IS ASKED WITH THE CLOCK STANDING STILL: the lead then has the window it is given
+  // (LEAD_LATE_MS) however busy this PC is. Two suites beside this one used the window up, and a way that is there was not found.
+  const legSpent = (ko, A, B) => once(() => { const real = Date.now, t0 = real(); Date.now = () => t0;
+    try { return leg(ko, A, B, { budgetMs: -1 })(); } finally { Date.now = real; } });
   const lawOn = (ko, A, x) => (x.lp ? lawOf([A, ...x.lp].map(EN), featsOf(ko), BUF) : { d: -1, kind: "NO ROUTE", at: [], need: BUF, why: "" });
   const legSay = (ko, A, x) => (x.lp ? x.lp.length + " points, " + lawSay(lawOn(ko, A, x)) : "NO ROUTE") + ", lead " + JSON.stringify(x.t.lead)
                                + ", wider searches " + (x.t.wide ? x.t.wide.length : 0);
@@ -576,7 +580,7 @@ const POND = withPiles(...POND_PILES);
 
   // the lead tried last of all, and its own clock
   const gapOut = leg(BASIN_GAP, BERTH, EAST), gapRegions = leg(BASIN_GAP, BERTH, EAST, { regions: true });
-  const gapInSpent = leg(BASIN_GAP, EAST, BERTH, { budgetMs: -1 }), gapOutSpent = leg(BASIN_GAP, BERTH, EAST, { budgetMs: -1 });
+  const gapInSpent = legSpent(BASIN_GAP, EAST, BERTH), gapOutSpent = legSpent(BASIN_GAP, BERTH, EAST);
   check("5g. ⚠ WHERE A CELL WAS TAKEN FOR HER, THE LEAD IS TRIED LAST OF ALL, ON A CLOCK OF ITS OWN: out of a basin that "
         + "holds the search's cells, whose only way out is 8.8 m wide, the wider regions are searched first (`tell.wide`) "
         + "and find nothing, and the lead then finds the way through the gap - of its three waters the basin's own "
@@ -606,7 +610,7 @@ const POND = withPiles(...POND_PILES);
               + " | five waters, a target east: " + JSON.stringify(fourE() && fourE().map(waterOf)) + ", west: " + JSON.stringify(fourW() && fourW().map(waterOf))
               + " (exits at " + (fourE() ? fourE().map((w) => routeSay([w.open])).join(" ") : "-") + ")");
 
-  const poolOut = leg(POOL_FIRST, BERTH, WEST), poolIn = leg(POOL_FIRST, WEST, BERTH), poolInSpent = leg(POOL_FIRST, WEST, BERTH, { budgetMs: -1 });
+  const poolOut = leg(POOL_FIRST, BERTH, WEST), poolIn = leg(POOL_FIRST, WEST, BERTH), poolInSpent = legSpent(POOL_FIRST, WEST, BERTH);
   check("5i. ⚠ AND EACH EXIT IS SEARCHED ON FROM BY THE QUICK SEARCH BEFORE ANY BY THE WHOLE LADDER: out of that slip to a "
         + "target west, and in from it, the pool's exit is asked first and has no way on, and the route is found "
         + "through the other water by the quick search from its exit - both exits taken, the law kept. A whole "

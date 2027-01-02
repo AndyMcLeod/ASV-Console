@@ -484,10 +484,11 @@ function $(sel) { return FAKE[sel] || null; }
 // that gave no count, which is every check before 40. KO_EMPTY: a model that built NOTHING from one feature that
 // should be a keep-out (`classed`), which rebuildNogo does not trust and does not put in force (40e).
 var KO_DAMAGED = null, KO_EMPTY = false;
+var KO_GAPS = [];                                  // (the covers the model made over what was lost, and a point that is none)
 function buildKeepouts() { return { polys: KO_EMPTY ? [] : [{ kind: "land" }], lines: [],
                                     points: KO_EMPTY ? [] : [{ kind: "a charted hazard" }],
                                     ...(KO_EMPTY ? { classed: 1 } : {}),
-                                    ...(KO_DAMAGED ? { damaged: KO_DAMAGED } : {}) }; }
+                                    ...(KO_DAMAGED ? { damaged: KO_DAMAGED } : {}), ...(KO_GAPS.length ? { points: KO_GAPS.slice() } : {}) }; }
 // (deep water first's margin layer, hung beside the model by rebuildNogo, 2026-10-12 - tests/deep_first.js is its suite)
 function buildMargin() { return { polys: [], lines: [], points: [] }; }
 var FETCH = null;
@@ -637,12 +638,23 @@ async function drive(fetchResult) {
   const dmgB3 = dmgBanners(), dmgDown3 = takenDown.slice(), dmgRow3 = { cls: ROW.className, title: ROW.title };
   KO_DAMAGED = null;
   const dmg4 = await drive(() => ({ band: "enc_5" }));
+  const dmgRow4 = { cls: ROW.className, title: ROW.title, note: nogo.note, down: takenDown.length };
+  KO_DAMAGED = HURT; KO_GAPS = [{ e: 30, n: 40, r: 50, gap: true }, { e: 0, n: 0, r: 5 }];
+  await drive(() => ({ band: "enc_5" }));
+  const dmgGaps1 = nogo.gaps, dmgAt1 = dmgGaps1 && dmgGaps1[0] ? nogo.frame.toEN(dmgGaps1[0]) : { e: NaN, n: NaN };
+  KO_DAMAGED = null; KO_GAPS = [];
+  await drive(() => ({ band: "enc_5" }));
   check("40. A CHART READ THAT WAS NOT WHOLE is on the Nogo row: DAMAGED after its zones, the row amber, and its tip says "
         + "how many shapes, how many of them keep-outs, and where the first is",
         dmg1.last === "2 zones · floor 2.3 m · DAMAGED" && /warn/.test(dmgRow1.cls)
           && /DAMAGED CHART: 2 charted shape\(s\) could not be read whole/.test(dmgRow1.title)
           && /1 of them keep-out\(s\)/.test(dmgRow1.title) && /The first is near 38\.79000° N {2}75\.16000° W/.test(dmgRow1.title),
         JSON.stringify([dmg1.last, dmgRow1.cls, dmgRow1.title.slice(-330)]));
+  check("40a2. ... and the covers the model made over what was lost are kept for the drawing, each where it is, and none of the "
+        + "model's other points; with a chart read whole there are none",
+        Array.isArray(dmgGaps1) && dmgGaps1.length === 1 && dmgGaps1[0].r === 50 && Math.abs(dmgAt1.e - 30) < 1e-6 && Math.abs(dmgAt1.n - 40) < 1e-6
+          && Array.isArray(nogo.gaps) && nogo.gaps.length === 0,
+        JSON.stringify([dmgGaps1, nogo.gaps]));
   check("40b. ... in the model's note, and ONCE on the banner: the same damage read again raises no second one",
         / · CHART DAMAGED: 2 shape\(s\) not read whole, 1 of them keep-out\(s\)/.test(dmgNote1) && dmgB1.length === 1
           && /check the chart by eye before she goes near it\.$/.test(dmgB1[0]) && dmgB2.length === 0 && dmgDown2 === 0
@@ -653,8 +665,8 @@ async function drive(fetchResult) {
         dmg3.last === "2 zones · floor 2.3 m · DAMAGED" && /warn/.test(dmgRow3.cls)
           && /None of them is a keep-out under the rules in force/.test(dmgRow3.title) && dmgB3.length === 0
           && dmgDown3.length === 1 && dmgDown3[0].test("⚠ CHART DAMAGED — x") && !dmgDown3[0].test("⚠ CHART IMAGE NOT COMPARED — x")
-          && dmg4.last === "2 zones · floor 2.3 m" && !/DAMAGED/.test(ROW.title) && !/CHART DAMAGED/.test(nogo.note)
-          && !/warn/.test(ROW.className) && takenDown.length === 1,
+          && dmg4.last === "2 zones · floor 2.3 m" && !/DAMAGED/.test(dmgRow4.title) && !/CHART DAMAGED/.test(dmgRow4.note)
+          && !/warn/.test(dmgRow4.cls) && dmgRow4.down === 1,
         JSON.stringify([dmg3.last, dmgRow3.cls, dmgB3.length, dmgDown3.length, dmg4.last, ROW.className, nogo.note.slice(-60)]));
   // 40d-40e. WHERE IT IS SAID, AND OF WHAT. The banner's slot is ONE, and a chart read raises a banner of its own after
   // the model is built: said from rebuildNogo there, the damaged chart's banner was gone in the frame that raised it,

@@ -260,14 +260,14 @@ export const NOGO_KEY = [
   {kind: "dash", fill: INK.failedFill, stroke: INK.failedEdge, width: 1, dash: "4 3",
    label: "Chart could not be read: reading it again may chart it"},
   {kind: "dash", stroke: INK.gapEdge, width: 2, dash: "5 3",
-   label: "A gap in the charted seabed, kept out as a structure: check the chart"},
+   label: "A gap in the charted seabed, or in a charted shape, kept out as a structure: check the chart"},
   {kind: "ink", fill: INK.inkFill, stroke: INK.inkEdge,
    label: "Read off the chart's picture, not NOAA's data: check the chart"},
 ];
 
 /** THE KEEP-OUT LAYER. `D`: {show, ready, features (the model's: the extract's and the seabed's gaps), enf, floorDr, surveyDr,
  *  hasPat, airNeed, depthExcluded and hazPassable (chart.js's), unreadAll (the extract's and the corridor's squares),
- *  chartInk {lines, areas}}. */
+ *  chartInk {lines, areas}, gaps (the model's covers over what a damaged shape lost: [{lat, lon, r}], r in meters)}. */
 export function drawNogo(toScreen, ctx, D){
   if(!D || !D.show || !D.ready || !D.features) return;
   const floorDr=D.floorDr;                         // < 1 m corrected -> nogo
@@ -327,6 +327,14 @@ export function drawNogo(toScreen, ctx, D){
     for(const f of D.features){ if(f.derived!=="skin_gap") continue;
       eachRing(f.geometry,r=>{ ctx.beginPath(); r.forEach((p,i)=>{ const s=toScreen(p[1],p[0]); i?ctx.lineTo(s.x,s.y):ctx.moveTo(s.x,s.y); }); ctx.closePath(); ctx.stroke(); }); }
     ctx.restore();
+  }
+  // ... AND SO IS THE COVER OVER A GAP IN A DAMAGED SHAPE (2027-01-02, keepouts.js GAP_KIND): the operator is told to check
+  // the chart there by eye, and is shown where. Never smaller than 5 px, so a pier's corner is seen from afar.
+  for(const q of D.gaps || []){
+    const c=toScreen(q.lat,q.lon), top=toScreen(q.lat+q.r/111320,q.lon);
+    ctx.beginPath(); ctx.arc(c.x, c.y, Math.max(5, Math.abs(c.y-top.y)), 0, 2*Math.PI);
+    for(const k of [INK.keepFill, hatch(ctx, INK.keepHatch, HATCH.keep)]){ ctx.fillStyle=k; ctx.fill(); }
+    ctx.save(); ctx.strokeStyle=INK.gapEdge; ctx.lineWidth=2; ctx.setLineDash([5,3]); ctx.stroke(); ctx.restore();
   }
   // ⚠ WHAT WAS READ OFF THE CHART IS DRAWN DIFFERENTLY, AND THAT IS NOT DECORATION. These
   // are keep-outs the console inferred from a PICTURE; every other line here is published

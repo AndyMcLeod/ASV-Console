@@ -832,6 +832,15 @@ check("13. a large response goes through the YIELDING encoder, so the 4 Hz contr
       "(on a real 165 MB extract: 0.28 s vs 8.56 s)"
       % (len(_b_yield), _gap_yield, _gap_dumps))
 
+# 13c. NO WORD A BROWSER REFUSES LEAVES WITH A CHART (2027-01-02): json.dumps writes a value that is not a number as NaN, and
+# JSON.parse refuses the whole reply for it - one bad corner, and the page had no chart.
+_nan13 = {"features": [{"role": "land", "props": {"DRVAL1": float("inf")}, "geometry": {"type": "Polygon", "coordinates": [[[1.5, 2.5], [float("nan"), 2.0], [3, 4]]]}}]}
+_b13 = A._json_body_yielding(_nan13)
+check("13c. a chart with a value that is not a number leaves as JSON a browser reads: null in its place, the rest as it was",
+      lambda: json.loads(_b13, parse_constant=lambda w: {"refused": w}) == {"features": [{"role": "land", "props": {"DRVAL1": None}, "geometry":
+                                                         {"type": "Polygon", "coordinates": [[[1.5, 2.5], [None, 2.0], [3, 4]]]}}]},
+      lambda: _b13[:160])
+
 _enc_src = open(os.path.join(APP, "asv_console.py"), encoding="utf-8").read()
 _fn = _enc_src[_enc_src.index("def _serve_enc"):]
 _fn = _fn[:_fn.index("def _serve_chartinfo")]

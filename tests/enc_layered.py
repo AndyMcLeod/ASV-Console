@@ -295,6 +295,39 @@ check("5. CUTTING: 40 random polygons with holes, cut over four squares that til
       lambda: "areas %s, line %.12f vs %.12f, points %d, small %d" % (ok_area, sum(length(p["geometry"]) for p in lp),
                                                                      length(line["geometry"]), sum(len(p["geometry"]["coordinates"]) for p in pp), len(sp)))
 
+# 5b. A CORNER THAT DOES NOT READ (2027-01-02): the box of a feature is over the corners that do, and the cutter keeps the
+# feature whole. One such corner raised in both, and with it went the whole read.
+NAN, INF = float("nan"), float("inf")
+BADC = [[NAN, 0.2], [0.4, NAN], [None, None], None, [0.4], ["0.4", "0.2"], 7, [INF, 0.2], [0.4, 91.0], [], [0.4, None], [0.4, "0.2"]]
+RING5 = [[0.1, 0.1], [0.4, 0.1], [0.4, 0.3], [0.1, 0.3], [0.1, 0.1]]
+hurt5 = lambda bad, k=2: [bad if i == k else c for i, c in enumerate(RING5)]          # noqa: E731
+geoms5 = [{"type": "Polygon", "coordinates": [hurt5(b)]} for b in BADC] + [{"type": "LineString", "coordinates": hurt5(b)} for b in BADC] \
+    + [{"type": "MultiPolygon", "coordinates": [[hurt5(b)]]} for b in BADC] + [{"type": "MultiPoint", "coordinates": hurt5(b)} for b in BADC]
+
+
+def box5(g):
+    try:
+        return A._geom_bbox(g)
+    except Exception as e:                                                          # noqa: BLE001
+        return "%s: %s" % (type(e).__name__, e)
+
+
+def cut5(g):
+    f = {"role": "land", "cls": "Land_Area", "props": {}, "geometry": g}
+    try:
+        return A._clip_feature(f, [[0, 0, 0.2, 0.2], [0.2, 0, 0.5, 0.2]]) == [f]
+    except Exception as e:                                                          # noqa: BLE001
+        return "%s: %s" % (type(e).__name__, e)
+
+
+check("5b. A CORNER THAT DOES NOT READ, in each of twelve ways and four geometries: the feature's box is over the corners that "
+      "do; the cutter keeps the feature whole, for the page to say; a geometry with no corner that reads has no box; and a "
+      "feature read whole is cut as ever",
+      lambda: all(box5(g) == [0.1, 0.1, 0.4, 0.3] for g in geoms5) and all(cut5(g) is True for g in geoms5)
+      and box5({"type": "Point", "coordinates": [NAN, 1]}) is None and box5({"type": "Polygon", "coordinates": [[None, [NAN, 1]]]}) is None
+      and len(A._clip_feature({"role": "land", "geometry": {"type": "Polygon", "coordinates": [RING5]}}, [[0, 0, 0.2, 0.2], [0.2, 0, 0.5, 0.2]])) == 2,
+      lambda: "%r %r" % ([box5(g) for g in geoms5 if box5(g) != [0.1, 0.1, 0.4, 0.3]][:3], [cut5(g) for g in geoms5 if cut5(g) is not True][:3]))
+
 # ── 6. the tile, the service stubbed ──────────────────────────────────────────────────────────────────────────────
 calls = {"cov": 0, "feat": 0}
 FEATS = {

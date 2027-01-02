@@ -43,6 +43,8 @@
 //   6-6c    the page: the frame's origin, the words, and one banner for each change
 //   7-7c    the door: every place that takes a chart reply's features, what comes through it, and what reads it after
 //           (the chart worker, run for real on a damaged chart's bytes: tests/layer_worker.js 1b)
+//   8-8e    a corner that reads and lies far off; a shape too wide to file; an entry that is no feature; a reply with no
+//           list of features; and the cover, drawn (2027-01-02)
 //   (the Nogo row, the model's note, and the banner under the real rebuildNogo and refreshNogo - said last by a chart
 //    read, and of a model in force alone: tests/nogo_readout.js 40-40e;
 //    the session record and its signature: tests/page_model_posts.js 2d; the launch grant: tests/berth_grant.js 4e;
@@ -607,18 +609,18 @@ const mend = (geometry) => tryIt(() => {
         () => P.damagedSay(undefined) === null && P.damagedSay(null) === null
               && P.damagedSay({ shapes: 0, lost: 0, corners: 0, keepouts: 0, at: [] }) === null
               && same(oneKeep, { k: 1, lost: 0, note: "CHART DAMAGED: 1 shape(s) not read whole, 1 of them keep-out(s)",
-                   text: "1 charted shape(s) could not be read whole: a corner of each is not a position. 1 of them keep-out(s). "
+                   text: "1 charted shape(s) could not be read whole: a corner of each is not a position, or lies far from the rest of it. 1 of them keep-out(s). "
                        + "What could be read of each is kept, and each gap in a keep-out is covered by a circle on the two corners "
-                       + "beside it. The first is near 43.07000° N  70.71000° W. The water by a damaged keep-out is not known to be "
+                       + "beside it, drawn on the NOGO layer. The first is near 43.07000° N  70.71000° W. The water by a damaged keep-out is not known to be "
                        + "clear: check the chart by eye before she goes near it." })
               && same(noKeep, { k: 0, lost: 1, note: "CHART DAMAGED: 3 shape(s) not read whole, 0 of them keep-out(s)",
-                   text: "3 charted shape(s) could not be read whole: a corner of each is not a position. None of them is a keep-out "
+                   text: "3 charted shape(s) could not be read whole: a corner of each is not a position, or lies far from the rest of it. None of them is a keep-out "
                        + "under the rules in force. What could be read of each is kept. 1 had no corner that could be read, and nothing "
                        + "of them is in this model. The keep-outs are as the chart gives them." })
               && same(mixed, { k: 2, lost: 1, note: "CHART DAMAGED: 2 shape(s) not read whole, 2 of them keep-out(s)",
-                   text: "2 charted shape(s) could not be read whole: a corner of each is not a position. 2 of them keep-out(s). "
+                   text: "2 charted shape(s) could not be read whole: a corner of each is not a position, or lies far from the rest of it. 2 of them keep-out(s). "
                        + "What could be read of each is kept, and each gap in a keep-out is covered by a circle on the two corners "
-                       + "beside it. 1 had no corner that could be read, and nothing of them is in this model. The first is near "
+                       + "beside it, drawn on the NOGO layer. 1 had no corner that could be read, and nothing of them is in this model. The first is near "
                        + "43.07000° N  70.71000° W. The water by a damaged keep-out is not known to be clear: check the chart by eye "
                        + "before she goes near it." })
               && P.DAMAGED_BANNER === "⚠ CHART DAMAGED",
@@ -655,13 +657,15 @@ const mend = (geometry) => tryIt(() => {
   const reads = [...H.matchAll(/\bd\.features\b/g)].map((m) => H.slice(Math.max(0, m.index - 24), m.index + 26));
   const viaDoor = reads.filter((s) => /chartFeatures\((d && )?d\.features\)/.test(s));
   const counted = reads.filter((s) => /\(d\.features \|\| \[\]\)\.length/.test(s));
+  const asked = reads.filter((s) => /!Array\.isArray\(d\.features\)/.test(s));
   const asks = (H.match(/\/api\/enc\?bbox=/g) || []).length;
   const WK = fs.readFileSync(JS("skin_worker.js"), "utf8").split("\r\n").join("\n");
   const wkReads = (WK.match(/\bd\.features\b/g) || []).length;
   check("7. EVERY PLACE THAT TAKES THE FEATURES OFF A CHART REPLY TAKES THEM THROUGH THE DOOR: the page's five chart reads "
         + "(the chart read, the line spacing's, the line direction's, a passage's far end, a punch's own boxes) and the "
-        + "chart worker's parse; the one other use of a reply's features on the page is a count",
-        () => asks === 5 && reads.length === 6 && viaDoor.length === 5 && counted.length === 1
+        + "chart worker's parse; the two other uses of a reply's features on the page are a count, and the question whether it is a "
+        + "list (8d)",
+        () => asks === 5 && reads.length === 7 && viaDoor.length === 5 && counted.length === 1 && asked.length === 1
               && /\n    const feats = readableFeatures\(Array\.isArray\(d && d\.features\) \? d\.features : \[\]\)\.feats;\n/.test(WK) && wkReads === 2
               && /import \{[^}]*\breadableFeatures\b[^}]*\} from "\.\/chart\.js";/.test(WK)
               && /import \{[^}]*\breadableFeatures\b[^}]*\} from "\/static\/js\/chart\.js";/.test(H)
@@ -704,6 +708,144 @@ const mend = (geometry) => tryIt(() => {
         () => same(boxes, [true, true, true, "empty", true, true]) && walked === true
               && same(counts(modelOf.damaged), [5, 2, 5, 4]) && gaps(modelOf).length === 3,
         () => J({ boxes, walked, damaged: tryVal(() => modelOf.damaged), gaps: tryVal(() => gaps(modelOf).length) }));
+}
+
+// ── 8. A CORNER FAR OFF, A SHAPE TOO WIDE TO FILE, AND WHAT IS NO FEATURE (2027-01-02) ──────────────────────────────
+//
+// THE FAULT: a corner that IS two numbers and lies hundreds of kilometers off left the shape a needle, the corner it
+// stood for lost and nothing said; and the shape's box, filed in every 250 m cell it covers, ended the build in "Map
+// maximum size exceeded" once the list had been asked 64 times - no model, and nothing routed.
+{
+  const ISLAND = ringLL(SQUARE), C = ISLAND[2];
+  const cov = Math.cos(43.07 * Math.PI / 180);
+  const grid5 = (fn) => { for (let e = 5; e <= 95; e += 10) for (let n = 5; n <= 95; n += 10) if (!fn({ e, n })) return false; return true; };
+  const FAR = { "0, 0": [0, 0], "2.8 degrees north": [C[0], C[1] + 2.8], "300 km east": [C[0] + 300 / 111.32 / cov, C[1]], "the far side of the Earth": [C[0] + 180, -C[1]] };
+  const hurt = Object.entries(FAR).map(([how, bad]) => ({ how, ko: tryIt(() => model([land(lose(ISLAND, 2, bad))])) }));
+  check("8. A CORNER THAT READS AND LIES FAR FROM BOTH CORNERS BESIDE IT IS NOT A CORNER OF THE SHAPE: the island with one "
+        + "corner written 0, 0, or hundreds of kilometers off, is the island's own size, every point of it a keep-out, its "
+        + "lost corner covered, the sea 200 m off it clear, and one damaged keep-out counted",
+        () => hurt.every(({ ko }) => ko.polys.length === 1 && ko.polys[0].bb.x1 - ko.polys[0].bb.x0 < 101 && grid5((p) => K.blocked(p, ko, 0))
+                                     && K.blocked({ e: 99, n: 99 }, ko, 0) && !K.blocked({ e: 300, n: 300 }, ko, 50) && !K.blocked({ e: 20000, n: 21000 }, ko, 50)
+                                     && same(counts(ko.damaged), [1, 0, 1, 1]) && gaps(ko).length === 1),
+        () => J(hurt.map(({ how, ko }) => [how, tryVal(() => [ko.polys[0].bb.x1, counts(ko.damaged)])])));
+
+  // degrees off a small shape's own place, along a meridian and a parallel
+  const A0 = [-70.7, 43], ring = (...cs) => [...cs, cs[0]];
+  const at = (e, n) => [A0[0] + e / Math.cos(43 * Math.PI / 180), A0[1] + n];
+  const read = (r, line) => tryVal(() => { const f = line ? feat("shore_line", "Coastline_line", { type: "LineString", coordinates: r }) : land(r);
+    const o = K.readableFeatures([f]); return o.feats[0] === f ? "whole" : [o.damaged.corners, (line ? o.feats[0].geometry.coordinates : o.feats[0].geometry.coordinates[0]).length]; });
+  const rows = {
+    "a corner 1.05 degrees off": [read(ring(at(0, 0), at(0.02, 0), at(0.02, 1.05), at(0, 0.02))), [1, 4]],
+    "one 0.95 degrees off": [read(ring(at(0, 0), at(0.02, 0), at(0.02, 0.95), at(0, 0.02))), "whole"],
+    "one 0.97 degrees from the corner before it, 1.03 from the one after": [read(ring(at(0, 0), at(0, 0.97), at(0, -0.06))), "whole"],
+    "one 1.2 degrees of longitude off, 98 km at 43 N": [read(ring(at(0, 0), [A0[0] + 1.2, 43.01], at(0, 0.02), at(-0.02, 0.01))), "whole"],
+    "an island with one corner across the 180th meridian": [read(ring([179.99, 52], [179.995, 52.01], [-179.99, 52.005])), "whole"],
+    "a chart 2 by 20 degrees, its edges true": [read(ring([-80, 20], [-60, 20], [-60, 22], [-80, 22])), "whole"],
+    "a wedge 1.5 degrees long, 0.2 wide": [read(ring(at(-0.1, 0), at(0.1, 0), at(0, 1.5))), "whole"],
+    "a needle 1.5 degrees long, 0.1 wide": [read(ring(at(-0.05, 0), at(0.05, 0), at(0, 1.5))), [1, 3]],
+    "an island across the 180th meridian": [read(ring([179.99, 52], [-179.99, 52], [-179.98, 52.01], [179.98, 52.01])), "whole"],
+    "the first corner far off, and so its copy that closes the ring": [read([at(0, 3), at(0.02, 0), at(0.02, 0.02), at(0, 0.02), at(0, 3)]), [2, 3]],
+    "a line, one corner inside it far off": [read([at(0, 0), at(0, 3), at(0.02, 0), at(0.04, 0)], true), [1, 3]],
+    "a line, its end far off: one corner beside it, not judged": [read([at(0, 0), at(0.02, 0), at(0.02, 3)], true), "whole"],
+    "a line whose ends meet, its first corner far off": [read([at(0, 3), at(0, 0), at(0.02, 0), at(0, 3)], true), "whole"],
+    "two in a row far off: not judged": [read(ring(at(0, 0), at(0.02, 0), at(0.02, 3), at(0, 3.02))), "whole"],
+  };
+  check("8b. WHAT FAR OFF MEANS: over 111 km from both corners beside it, those two nearer each other than a tenth of that. A "
+        + "true edge hundreds of kilometers long, a wedge, and an island across the 180th meridian are read whole",
+        () => Object.values(rows).every(([got, want]) => same(got, want)) && K.STRAY_DEG === 1 && K.STRAY_RATIO === 0.1,
+        () => J(Object.entries(rows).filter(([, [got, want]]) => !same(got, want))));
+
+  // a shape 300 km on a side (two corners far off: not judged, 8b), among twenty others: asked more than GRID_AFTER times
+  const spots = []; for (let k = 0; k < 20; k++) spots.push([k * 400, k < 10 ? (k % 4) * 300 : k * 400]);   // (the last ten inside the wide one)
+  const isle = ([e, n]) => land(ringLL(SQUARE.map(([x, y]) => [x + e, y + n])));
+  const WIDE = land(ringLL([[-500, -500], [-400, -500], [300000, 299000], [299000, 300000], [-500, -500]]));
+  const all = [...spots.slice(0, 10).map(isle), WIDE, ...spots.slice(10).map(isle)];
+  const wide = tryIt(() => {
+    const ko = model(all), alone = all.map((f) => model([f]));
+    const pts = []; for (let k = 0; k < 400; k++) pts.push({ e: (k * 37) % 8000 - 200, n: (k * 53) % 1500 - 200 });
+    pts.push({ e: 150000, n: 150000 }, { e: 200000, n: 90000 }, ...spots.map(([e, n]) => ({ e: e + 50, n: n + 50 })));
+    let wrong = 0, hits = 0, names = 0, writes = 0;
+    const set = Map.prototype.set;                       // (what the filing writes: a cell is an entry of a Map)
+    Map.prototype.set = function (k, v) { writes++; return set.call(this, k, v); };
+    try { for (let i = 0; i < 80; i++) K.blocked(pts[i], ko, 0); } finally { Map.prototype.set = set; }
+    for (let round = 0; round < 2; round++) for (const p of pts) for (const r of [0, 60, 300]) {
+      const want = alone.some((m) => K.blocked(p, m, r)), got = K.blocked(p, ko, r);
+      if (got !== want) wrong++;
+      if (got) hits++;
+      // the feature a refusal names is the first of the list, as a walk of it names
+      const a = K.blockedInfo(p, ko, r), b = K.blockedInfo(p, { ...ko, polys: ko.polys.slice() }, r);
+      if ((a && a.ring) !== (b && b.ring)) names++;
+    }
+    return { wrong, hits, names, writes, filed: K.listGridded(ko.polys), n: ko.polys.length };
+  });
+  check("8c. A SHAPE TOO WIDE TO FILE is in every cell's answer, and the list is filed in under 2,000 cells: 422 points at three clearances, asked "
+        + "twice, answer as each shape asked alone does, and a refusal names the shape a walk of the list names (before: "
+        + "\"Map maximum size exceeded\", and no model)",
+        () => wide.wrong === 0 && wide.names === 0 && wide.hits > 100 && wide.filed === true && wide.n === 21 && wide.writes > 20 && wide.writes < 2000 && K.GRID_FILE_MAX === 40000,
+        () => J({ wrong: wide.wrong, names: wide.names, hits: wide.hits, writes: wide.writes, filed: wide.filed, n: wide.n }));
+  const shoal = tryIt(() => K.deepKeepouts(GF, [feat("depth_area", "Depth_Area", poly(ringLL([[-30000, -30000], [30000, -30000], [30000, 30000], [-30000, 30000], [-30000, -30000]])), { DRVAL1: 4.5, DRVAL2: 5.5 }),
+                                               feat("sounding", "Sounding_point", { type: "MultiPoint", coordinates: [[...LLc(700, 700), 4.2], [...LLc(40000, 700), 4.2]] })],
+                                         { ...OPTS, depthRange: { min: 4, max: 0 } }));
+  check("8c2. ... and a shoal sounding inside margin water 60 km on a side is that water's, not a sounding of its own; one "
+        + "10 km outside it is",
+        () => shoal.polys.length === 1 && shoal.points.length === 1 && Math.abs(shoal.points[0].e - 40000) < 200,
+        () => J({ polys: shoal.polys.length, points: shoal.points.map((p) => Math.round(p.e)) }));
+
+  const odd = [null, land(ISLAND), "x", [1, 2], 7];
+  const r1 = tryIt(() => K.readableFeatures(odd)), r2 = tryIt(() => K.readableFeatures(r1.feats));
+  const oddKo = tryIt(() => model(r1.feats)), rawKo = tryIt(() => model(odd));
+  check("8d. AN ENTRY OF THE LIST THAT IS NO FEATURE is one lost shape, and counted a keep-out, for nothing says what it was: a "
+        + "feature with no role and no place stands where it was, the list as long as it came and read the same again; the "
+        + "island beside it is kept (before: the build threw on a null, and with it went the chart)",
+        () => r1.feats.length === 5 && r1.feats[1] === odd[1] && [0, 2, 3, 4].every((i) => same(r1.feats[i], { role: null, cls: null, props: {}, geometry: { type: "MultiPoint", coordinates: [] }, unread: true }))
+              && odd[0] === null && same(counts(r1.damaged), [4, 4, 0, 0]) && r2.feats === r1.feats && same(counts(r2.damaged), [4, 4, 0, 0])
+              && [oddKo, rawKo].every((ko) => ko.polys.length === 1 && same(counts(ko.damaged), [4, 4, 0, 4]))
+              && r1.feats.every((f) => { const b = CL.featureBox(f); return b && typeof b.W === "number"; }),
+        () => J({ n: tryVal(() => r1.feats.length), counts: tryVal(() => counts(oddKo.damaged)), raw: tryVal(() => counts(rawKo.damaged)) }));
+
+  // eslint-disable-next-line no-new-func
+  const whyNot = tryIt(() => new Function(grab("chartReplyWhy") + "\nreturn chartReplyWhy;")());
+  const NOT = "a reply that was not a chart";
+  const replies = [[{ band: "harbour", features: [] }, null], [{ band: "harbour" }, NOT], [{ band: "harbour", features: null }, NOT],
+                   [{ band: "harbour", features: { length: 0 } }, NOT], [{ band: null, note: "no chart here" }, null],
+                   [{ error: "ENC offline" }, null], [null, NOT], [[], NOT], ["x", NOT], [undefined, NOT]];
+  // the five reads: each asks it before the features are taken
+  const five = { fetchENCBbox: /if\(chartReplyWhy\(d\)\)\{ note\.why = chartReplyWhy\(d\); return null; \}[\s\S]*chartFeatures\(d\.features\)/,
+                 passageEndWorld: /if\(chartReplyWhy\(d\)\) return \{error: [^\n]*\n\s*const feats = chartFeatures\(d\.features\)/,
+                 punchChartOwn: /: chartReplyWhy\(d\);[\s\S]*chartFeatures\(d\.features\)/ };
+  const inPage = [/bad = chartReplyWhy\(d\);\s*if\(bad\) fail = "the chart read failed \(" \+ bad \+ "\)"; else feats = chartFeatures\(d\.features\);/,
+                  /chartWhy = chartReplyWhy\(d\); if\(!chartWhy\) features = chartFeatures\(d\.features\);/];
+  check("8e. A REPLY THAT NAMES ITS CHART AND HAS NO LIST OF FEATURES is not a chart with nothing in it: each of the page's "
+        + "five chart reads takes it as a read that failed; an empty list, a refusal in words and no chart there are not it",
+        () => replies.every(([d, want]) => whyNot(d) === want) && Object.entries(five).every(([fn, re]) => re.test(grab(fn)))
+              && inPage.every((re) => re.test(H)),
+        () => J({ wrong: tryVal(() => replies.filter(([d, want]) => whyNot(d) !== want)), reads: Object.entries(five).filter(([fn, re]) => !re.test(grab(fn))).map(([fn]) => fn),
+                  inPage: inPage.map((re) => re.test(H)) }));
+
+  // THE COVER, DRAWN: the real drawNogo on a context that records, at 1,000 px a degree of latitude
+  const PX = 100000, toScreen = (lat, lon) => ({ x: (lon + 70.71) * PX * cov, y: (43.07 - lat) * PX });
+  const draw = (list) => { const rec = []; let now = null;
+    const ctx = new Proxy({}, { get: (t, k) => k in t ? t[k] : k === "canvas" ? { width: 800, height: 800 } : k === "createPattern" ? undefined : (...a) => {
+        if (k === "beginPath") now = null; else if (k === "arc") now = a; else if (k === "fill" && now) rec.push(["fill", ...now.slice(0, 3), t.fillStyle]);
+        else if (k === "stroke" && now) rec.push(["stroke", ...now.slice(0, 3), t.strokeStyle, t.lineWidth, t.dash]); else if (k === "setLineDash") t.dash = J(a[0]); },
+      set: (t, k, v) => { t[k] = v; return true; } });
+    CL.drawNogo(toScreen, ctx, { show: true, ready: true, features: [], enf: { land: true }, floorDr: {}, surveyDr: {}, unreadAll: [], ...(list ? { gaps: list } : {}) });
+    return rec; };
+  const two = tryVal(() => draw([{ lat: 43.07, lon: -70.71, r: 111.32 }, { lat: 43.08, lon: -70.71, r: 1 }]));
+  const near = (a, b) => Math.abs(a - b) < 1e-6;
+  const ok = (r, y, px) => r[0][0] === "fill" && r[1][0] === "fill" && r[2][0] === "stroke" && r.every((q) => near(q[1], 0) && near(q[2], y) && near(q[3], px))
+                           && r[0][4] === CL.INK.keepFill && r[1][4] === CL.INK.keepHatch && same(r[2].slice(4), [CL.INK.gapEdge, 2, "[5,3]"]);
+  // eslint-disable-next-line no-new-func
+  const key = tryIt(() => new Function("nogo", `const nogoDR = () => ({min: 1, max: 0}), depthRange = nogoDR, zoom = 14, currentPattern = () => null, sea = {}, airNeedM = () => 4;
+    ${grab("nogoLayerKeyNow")}\nreturn nogoLayerKeyNow();`));
+  const G0 = { lat: 43.07, lon: -70.71, r: 20 };
+  check("8f. THE COVER IS DRAWN where it is: a circle of its own radius about its middle, filled as a keep-out is and outlined as "
+        + "a gap in the seabed is, 5 px at least; nothing where there is none; and the cached layer is drawn again when a "
+        + "cover comes, moves, or changes size",
+        () => two.length === 6 && ok(two.slice(0, 3), 0, 100) && ok(two.slice(3), -1000, 5) && same(draw([]), []) && same(draw(null), [])
+              && new Set([key({}), key({ gaps: [G0] }), key({ gaps: [{ ...G0, lat: 43.08 }] }), key({ gaps: [{ ...G0, lon: -70.7 }] }), key({ gaps: [{ ...G0, r: 30 }] })]).size === 5
+              && key({}) === key({ gaps: [] }) && /gaps: nogo\.gaps \|\| \[\]\}/.test(grab("nogoDrawData")),
+        () => J(two));
 }
 
 console.log(fails ? "\n" + fails + " CHECK(S) FAILED (" + ran + " ran)" : "\nall checks passed (" + ran + ")");

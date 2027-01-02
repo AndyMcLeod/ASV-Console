@@ -636,9 +636,7 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
   and a chart feature is never deep-copied before the model is built from it. A suite that lifts one of the five
   chart reads into a world of its own names `chartFeatures` and `readableFeatures` there** (`tests/damaged_shapes.js`,
   `tests/layer_worker.js` 1b, `tests/nogo_readout.js` 40-40e, `tests/page_model_posts.js` 2d, `tests/berth_grant.js`
-  4e, `tests/playback_mission.js` 4c3). **Not done** (the plan's items 50 to 53): a corner that reads and is far off,
-  the console's own readers of chart corners, the cover not drawn and a punch's own damage not said, and a drawing
-  fault that fails the telemetry frame.
+  4e, `tests/playback_mission.js` 4c3). **Not done** (the plan's item 53): a drawing fault that fails the telemetry frame.
 - **2027-01-02: a route the lane gate gives up on is asked and counted** (item 4 of the plan of 2027-01-01; `f3627c7`,
   merged to master at the operator's word for that plan). Where the gate cannot mend a route it hands back the search's
   own, and that was neither asked nor counted. `gateUnclear` (`static/js/routing.js`) lists the legs of a route that do
@@ -690,6 +688,18 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
 - **2027-01-02: a guard in the console is designed, not built** (item 6 of the plan of 2027-01-01):
   `docs/console-guard-design-2027-01-02.md` recommends a small one that can only slow and pause her, and asks the
   operator seven questions.
+- **2027-01-02: damaged chart shapes, the rest** (items 50, 51 and 52 of the plan of 2027-01-01, in one commit). **A
+  corner that is two numbers and lies far off is lost like one that is none**: over 1 degree from both corners beside
+  it, those two nearer each other than a tenth of that (`strays`, `STRAY_DEG`, `STRAY_RATIO`). A shape too wide to file
+  is in every cell's answer, where the filing had ended the build and nothing routed (`GRID_FILE_MAX`, `filedAt`).
+  **The console reads corners as the page does** (`_read_shape` beside keepouts.js's `readShape`: a rule changed in one
+  is changed in the other, and `tests/passage_grid.py` 1e puts 600 shapes to both). The passage grid covers each gap
+  and counts it (`damaged` in its header, said on the plan), and a value that is not a number leaves as null. The
+  covers are drawn on the NOGO layer (`nogo.gaps`), a punch over its own boxes says their damage, an entry that is no
+  feature is one lost keep-out, and a reply that names its chart and has no list of features is a read that failed
+  (`chartReplyWhy`): **a new place that reads a chart reply asks it before `chartFeatures`**
+  (`tests/damaged_shapes.js` 8-8f, `tests/punch_boxes.js` 5f-5g, `tests/enc_layered.py` 5b, `tests/enc_extract.py`
+  13c, `tests/passage_plan.js` 16h9).
 - **For the next review** (the 2026-11-29 review suspected these but never showed one failing): two consoles sharing `charts/` deleting each other's files; two chart tabs editing the survey
   areas, the last save winning. (The keep-out shape with a corner that is not a number was shown, and mended, as
   item 3 above.) And a route across the 180th meridian is refused, said in words - it matters only near the

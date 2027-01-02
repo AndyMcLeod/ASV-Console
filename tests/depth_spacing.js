@@ -222,7 +222,7 @@ const pageWorld = (o) => {
     "const areaPattern = () => null;", decl("MAX_SURVEY_LINES"), grab("surveyPattern"),
     "const currentPattern = () => surveyPattern(pat.A, pat.B, pat.C, pat.align, null, pat.defSp);",
     grab("encSpanRefusal"), grab("spacingIsDefault"), grab("spacingNowM"), grab("fitDefaultSpacing"), grab("fileSpacingApply"), grab("depthSpacingRing"), grab("depthSpacingDR"),
-    "const {readableFeatures} = KO;", grab("chartFeatures"),
+    "const {readableFeatures} = KO;", grab("chartFeatures"), grab("chartReplyWhy"),
     grab("depthSpacingAsk"), grab("renderDepthSpacing"),
     "const typedSpacing = " + handler("sp_spacing") + ";",
     "const typedDir = " + handler("sp_dir") + ";",

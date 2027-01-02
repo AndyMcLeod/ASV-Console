@@ -715,6 +715,22 @@ const FLOOR = 30;
               && W16.logs[1][1].state === "planned" && W16.logs[1][1].points.length === 5 && s16.passageBusy === false,
         () => JSON.stringify({ posts: W16.posts.length, gets: W16.gets.length, fetches: W16.fetches.length, worker: W16.workerMsgs.map((m) => [m.floorDm, m.airDm, m.points.length, m.grids.length]),
                                fuel: pl && pl.fuel.map((x) => [x.start, +x.arrive.toFixed(1), x.ok]), logs: W16.logs.map((l) => l[1].state), banner: banner16.slice(0, 160) }));
+  // 16h9. CHARTED SHAPES THAT COULD NOT BE READ WHOLE (2027-01-02): each grid's header counts its own, the plan adds them up
+  const d16 = { grids: [0, 1, 2].map((k) => { const g = grid(TX + k, TY, 400); if (k) g.head.damaged = k; return g; }), floorDm: 30,
+                points: [{ lat: 43.1, lon: -70.6, port: true }, { lat: 43.1, lon: -70.3, port: true }] };
+  const sum16 = (n) => W16.api.passageSummary({ ...pl, damaged: n });
+  const WDMG = world({ transit: T3.map((p) => ({ ...p })), status: { fuel_l: 120 } });
+  WDMG.seq = [{ id: "g1", state: "done", total: 3, done: 3, tiles: tiles16, failed: [] }];
+  WDMG.worker = { ...W16.worker, damaged: 3 };
+  await WDMG.api.planPassageNow();
+  const sayDmg = "3 charted shape(s) of the chart along it could not be read whole: each gap is kept out of, and the water by it is not "
+    + "known to be clear. ", recDmg = WDMG.logs[WDMG.logs.length - 1][1];
+  check("16h9. SHAPES OF THE CHART ALONG IT THAT COULD NOT BE READ WHOLE are counted over its grids, said in the plan's words and "
+        + "recorded; with none, neither",
+        () => C.planPassage(d16).damaged === 3 && C.planPassage({ ...d16, grids: d16.grids.slice(0, 1) }).damaged === 0
+              && WDMG.api.state().passage.damaged === 3 && (WDMG.banners[WDMG.banners.length - 1] || "").includes(sayDmg) && recDmg.damaged === 3
+              && !/charted shape/.test(banner16) && !/charted shape/.test(sum16(0)) && sum16(3).includes(sayDmg) && W16.logs[1][1].damaged === undefined,
+        () => JSON.stringify({ n: C.planPassage(d16).damaged, plan: WDMG.api.state().passage.damaged, rec: recDmg.damaged, banner: (WDMG.banners[WDMG.banners.length - 1] || "").slice(-260) }));
   // 16f. THE CORRIDOR WIDENS WITH THE LONGEST LEG (2026-10-14): a fifth of it, PASSAGE_HALF_KM at least, 25 km at most -
   // a Go-To's one straight leg along the Maine coast crosses the peninsulas, and the way round Pemaquid runs more than
   // 5 km off it

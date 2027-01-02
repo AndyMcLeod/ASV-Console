@@ -317,7 +317,7 @@ function encReader(sea, fetchImpl, consts) {
   const src = (c ? "const ENC_READ_MIN_MS = " + c.min + ", ENC_READ_TILE_MS = " + c.tile + ";" : declOf(/^const ENC_READ_MIN_MS = [^\n]*;/m)) + "\n"
     + declOf(/^const ENC_READ_TILE_DEG = [^;]*;/m) + "\n"
     + (c ? "const CHART_READ_GONE_MS = " + c.gone + ";" : declOf(/^const CHART_READ_GONE_MS = [^;]*;/m)) + "\n"
-    + ["encReadMs", "corridorFailure", "corridorReply", "corridorAsk", "chartFeatures", "fetchENCBbox"].map(grab).join("\n")
+    + ["encReadMs", "corridorFailure", "corridorReply", "corridorAsk", "chartFeatures", "chartReplyWhy", "fetchENCBbox"].map(grab).join("\n")
     + "\nreturn fetchENCBbox;";
   return new Function("sea", "fetch", "skinWorkerUsable", "skinJobStart", "readableFeatures", src)(sea, fetchImpl, () => false, () => null, readableFeatures);
 }
