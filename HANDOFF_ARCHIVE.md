@@ -18,6 +18,89 @@ Four spans, after the handoffs written since:
 
 <!-- new handoffs go here, the newest first -->
 
+## 2027-01-02 — ITEM 4 OF THE PLAN: A ROUTE THE LANE GATE GIVES UP ON IS ASKED AND COUNTED, AND THE BANNERS SAY WHICH WAY SHE IS INSIDE THE STANDOFF
+
+**The fault** (the belt left under finding 2 of the review of 2026-11-29; `tests/gate_endpoint.js` 28h to 28l show it on
+the router itself, and each of them fails on the code as it was). The lane gate (`gateLegClear`) asks a route leg by
+leg and mends a leg that does not pass. Where it cannot, it gives the route up and hands back its fallback, the
+search's own route, on the reasoning that a route the search made is clear by construction. It was handed back
+unasked, and the plan's `insideStandoff` said only that the search had found no way at the standoff. The search's
+route is not always clear.
+
+- **In a set, out of a berth inside the buffer.** The search leads her out of such a berth by one straight leg,
+  asked no nearer than 0.05 m all along it (`legPath`'s `ends`). The standoff's re-gate has no law a leg out of such
+  a berth can pass: it splices the run, then the patch, until its splice cap gives the route up. So every such
+  departure in a set ships the search's own route. Measured from a berth 1 m off a pier, with a row of piles 14 m
+  out and a 3 m buffer: in calm water she is led round the row's end, 5.75 m off a pile; in a 19.5 m standoff the
+  route that ships passes 0.71 m off a pile, and the plan said nothing of it.
+- **Where the standoff is no more than the buffer too.** The buffer's own gate gives some routes up at its splice
+  cap among piles close about a berth. The one looked at ships 2.72 m off a pile with a 3 m buffer, unsaid.
+- **A drawn transit's banner said nothing of the standoff at all**, though `routePlan` had always counted its legs.
+  Nor did a Go-To's or a return's whose target was held off.
+
+**Built. Nothing is mended by this item: the route that ships is the one that shipped before. It is asked, counted
+and said.**
+
+- **`gateUnclear(route, frame, ko, buf, opts)`** (`static/js/routing.js`) lists the legs of a route that do not pass
+  the gate's law, and the clearance they do not keep (`legs`, `m`). The gate has an ask-only mode for it
+  (`opts.ask`: a leg that does not pass is listed and nothing is spliced). With no floor it is the gate's own law,
+  leg for leg. With a floor (the standoff's re-gate) it is two asks, and a leg either lists is listed: at the
+  standoff with the run out of a blocked start or into a blocked goal left out (`opts.runsFree`), and the whole route
+  at the floor as the buffer's own gate asks it. For an end outside the floor that is the floored gate's law to the
+  letter. For an end inside the floor, where the gate has no law, her departure is judged as the buffer's own gate
+  would judge it, so her own berth is not news.
+- **The gate says it of a fallback it ships** (`unclear`, `unclearM`), at each of its three ways of giving a route up.
+  `channelLaneRoute` and `keepStandoff` prune that fallback, and the prune can take such a leg away, so each asks the
+  route it ships again and hands on what that says.
+- **The planners count it.** `planNogoRoute` answers `insideStandoff` true where `unclear` is above zero, with
+  `unclear`, `unclearM` and `bufferM`, the keep-clear buffer the plan was laid at. `routePlan` counts such a leg in
+  `insideStandoff` once, whatever put it there, with `unclear`, `unclearLegs` (the plan legs they lie on), `unclearM`
+  (the least of them) and `bufferM`.
+- **The page says which of the two it is**, at its six readers of that answer. A Go-To and a return: "inside the
+  19.5 m transit standoff (no route at that clearance)" as before, or "(the planner's own route does not keep it on 1
+  leg(s), and passes inside your 3.0 m keep-clear buffer)", the last clause only where it is the buffer that is not
+  kept. They say it of a target held off too. An Upload and a drawn transit say it by plan leg: "2 transit leg(s) run
+  inside the 19.5 m transit standoff (no route at that clearance; on 1 of them the planner's own route does not keep
+  it, and passes inside your 3.0 m keep-clear buffer)". A transit with no detour says "direct" then, never "clear".
+  The two way-in notes (`resumeHeldLeg`, `resumeHeldRun`) say "the planner's own route does not keep it on N leg(s)"
+  in place of "there is no way in at that clearance, so it keeps your keep-clear buffer only", and their records
+  carry `unclear_legs`.
+- **Said where the standoff is no more than the buffer.** The planners then answer `insideStandoff` true with
+  `standoffM` equal to `bufferM`, which they never did before, and the banner reads "inside the 3.0 m transit
+  standoff (the planner's own route does not keep it on 1 leg(s), and passes inside your 3.0 m keep-clear buffer)".
+- **A suite that lifts `gateLegClear` into a world of its own names `gateUnclear` there** (`tests/buoy_lane.js` does).
+  `tests/rule9_scope.js` 8 reads `channelLaneRoute`'s source, and the line it reads is as it was.
+
+**Found while it was built, and not mended** (the plan's new items).
+
+- **54, critical, next.** The departures above, and the same into such a berth. Of 6,000 made-up berths with one to
+  three piles near, 49 routes out in a set shipped inside the buffer of a pile, and 2 more inside the standoff
+  alone. Of 3,000 legs into such a berth in a set, 30 and 3. Of 3,000 in calm water among 4 to 13 piles, 10. A leg
+  from a berth behind the row of piles to another 20 m along the same pier face, in a set, is routed out through the
+  row and in through it again. Every one is said since this item. None is mended. And a local track laid after the
+  lane pass is not asked again, so a leg it replaced would still be counted.
+- **55.** A passage says nothing of a section found inside the standoff. Nothing on the page reads that answer for a
+  passage.
+- **56.** A Go-To to a berth 1 m off a pier's north face, with the row of piles north of it, is held off at the
+  nearest water with room to hold, which is 21 m away on the south side of the pier. The banner says the distance
+  and not the side. Seen in one made-up harbor and not examined.
+
+**Proven by mutation.** 97 mutants in sidecar copies, one change each: the gate's ask-only mode and its three
+give-ups, `gateUnclear`'s two asks, their union and the clearance it says, the two re-asks after a prune, each
+planner's hand-on and count, and every branch of the six places on the page. All 97 are caught by a check that
+fails by its own name. Two survived the checks as first written: the run into a blocked goal asked in the standoff's pass, and a plan's legs counted by the legs of their routes. Each got a case and is caught: 28c's two routes run the other way, and 28k's leg from one berth to another. The new checks: `tests/gate_endpoint.js` 28 to 28l, `tests/command_result.js` 59 to
+59d, `tests/pause_resume.js` 1j3, `tests/ais_avoid.js` 5t2 and 5s3. 28j to 28l pin what the router does today
+among a few piles, found by trying many. A change to the search may lead her another way there, and the check then
+fails with what the plan says now.
+
+**Checked beside it.** Every JavaScript suite was run on a copy with the plan's new answers written to a file by
+each planner call. Only the new checks' own harbors said a leg was unclear: no harbor of any suite that stood
+before says something new.
+
+**Its state:** on branch `plan/outstanding-2027-01-01`; the commit and the hook's run are named in the entry that
+follows this one in time (a Markdown-only commit). Next is item 54 of the plan, the departure from a berth inside the
+buffer.
+
 ## 2027-01-02 — ITEM 3 OF THE PLAN: A CHART CORNER THAT CANNOT BE READ IS NEVER CLEAR WATER, THE MODEL SAYS WHAT IT MET, AND THE PAGE STILL DRAWS THE CHART
 
 **The fault** (suspected in the review of 2026-11-29 and never shown; `tests/damaged_shapes.js` 1 to 1f and 6 show it,

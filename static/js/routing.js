@@ -5018,9 +5018,29 @@ export const GATE_PATCH_SLACK_M = 200;
  * slack shipped 10 of 446 fuzzed routes with a leg under the buffer, worst 2.88 m of 3). A leg of it out of a blocked
  * end is the exemption's, as any other; a patch that would not settle is bounded by the splice cap, and the fallback
  * route ships then, as when no patch is found.
+ *
+ * ⚠ A FALLBACK THAT SHIPS IS ASKED TOO, AND COUNTED (2027-01-02; the belt left under finding 2 of the review of
+ * 2026-11-29). The fallback was handed back as it came: "router-clear by construction". It is not always. The
+ * search once returned a leg 10.9 m off a pier inside a 23.1 m standoff, the standoff's re-gate gave its lane up and
+ * handed that leg back, and the plan said nothing of it. That cause is mended. Another stands: in a set, the search
+ * leads her out of a berth inside the buffer by a leg asked no nearer than END_CLEAR_M, and the standoff's re-gate
+ * gives every such route up (gateUnclear's note). Measured: a first leg 0.71 m off a pile with a 3 m buffer set,
+ * through a row of piles the buffer's own route goes round, and nothing said.
+ *   The belt is here: the legs of a fallback that ships are asked under this gate's law (gateUnclear, below), and
+ * `unclear` is how many do not pass. NOTHING IS MENDED BY IT. The planner counts such a leg as one inside the
+ * standoff, and the page says so (channelLaneRoute, and passage.js keepStandoff, planNogoRoute, routePlan).
+ *
+ * `opts.ask` (gateUnclear's): the legs that do not pass are listed (`bad`), and nothing is spliced.
+ * `opts.runsFree`, with it: the run out of a blocked start (into a blocked goal) is not asked at all.
+ *
+ * @returns {{route:Array, abandoned:boolean, splices:number, unclear:number, unclearM:?number, bad:number[]}}
+ *   `unclear`: the legs of the route handed back that do not pass the gate's law - 0 for a route the gate kept,
+ *   counted for a fallback. `unclearM`: the clearance those legs do not keep (gateUnclear's `m`), null with none.
+ *   `bad`: under `opts.ask`, the legs listed (leg i runs route[i - 1] -> route[i]); else empty.
  */
 export function gateLegClear(route, fallback, frame, ko, buf, opts = {}) {
-  if (!route || route.length < 2) return { route, abandoned: false, splices: 0 };
+  if (!route || route.length < 2) return { route, abandoned: false, splices: 0, unclear: 0, unclearM: null, bad: [] };
+  const ask = opts.ask === true, runsFree = ask && opts.runsFree === true;
   const start = route[0], goal = route[route.length - 1];
   // Asked ONCE, and they are the whole of the exemption's warrant - see the note above.
   const startIn = blocked(frame.toEN(start), ko, buf);
@@ -5088,16 +5108,24 @@ export function gateLegClear(route, fallback, frame, ko, buf, opts = {}) {
     const LL = (k) => frame.fromEN(s[k].e, s[k].n);
     // each run asked whole at its endpoint's radius (see sRun): only her own start (goal) may lie within it, where she
     // touches what blocks it (clearButEnds' own run) - and never under a floor the gate is given, as before
-    if (lo > 0 && !clearButEnds(out[i - 1], LL(Math.min(lo, last)), frame, ko, sLim, i === 1 && !lowFloor, false)) return false;
-    if (hi < last && !clearButEnds(LL(Math.max(hi, 0)), out[i], frame, ko, gLim, false, i === out.length - 1 && !lowFloor)) return false;
+    // (`runsFree`: not asked here - gateUnclear asks them of a fallback as the floor's own gate would)
+    if (!runsFree && lo > 0 && !clearButEnds(out[i - 1], LL(Math.min(lo, last)), frame, ko, sLim, i === 1 && !lowFloor, false)) return false;
+    if (!runsFree && hi < last && !clearButEnds(LL(Math.max(hi, 0)), out[i], frame, ko, gLim, false, i === out.length - 1 && !lowFloor)) return false;
     if (lo > hi) return true;                                            // all of it is
     return legClear(LL(lo), LL(hi), frame, ko, buf);
   };
   let splices = 0;
+  const bad = [];
+  // THE ROUTE IS GIVEN UP: the fallback ships, its legs asked and counted, with nothing mended (gateUnclear).
+  const giveUp = () => {
+    const u = gateUnclear(fallback, frame, ko, buf, opts);
+    return { route: fallback.slice(), abandoned: true, splices, unclear: u.legs.length, unclearM: u.m, bad: [] };
+  };
   for (let i = 1; i < out.length;) {
     if (legClear(out[i - 1], out[i], frame, ko, buf)) { i++; continue; }
     if ((startIn || goalIn) && exempt(i)) { i++; continue; }
-    if (++splices > 20) return { route: fallback.slice(), abandoned: true, splices };
+    if (ask) { bad.push(i); i++; continue; }
+    if (++splices > 20) return giveUp();
     let j = i;
     while (j < out.length - 1 && !legClear(out[j], out[j + 1], frame, ko, buf)) j++;
     // ⚠ A PATCH OUT OF HER BLOCKED START (OR INTO HER BLOCKED GOAL) IS ROUTED AT THAT ENDPOINT'S
@@ -5109,7 +5137,7 @@ export function gateLegClear(route, fallback, frame, ko, buf, opts = {}) {
     const fromStart = startIn && inLead(i - 1), toGoal = goalIn && j === out.length - 1;
     const pr = Math.max(floor, Math.min(buf, fromStart ? sNear : buf, toGoal ? gNear : buf));
     let patch = legPath(out[i - 1], out[j], frame, ko, pr);
-    if (!patch) return { route: fallback.slice(), abandoned: true, splices };
+    if (!patch) return giveUp();
     // (and knot-pruned at that radius: the router's first point, its start cell's middle, can lie
     // 3 m behind her, a 101 degree turn the prune at the margin cannot cut - from inside the
     // margin no corner is clear at it)
@@ -5124,13 +5152,43 @@ export function gateLegClear(route, fallback, frame, ko, buf, opts = {}) {
     const fb = viaFallback(out[i - 1], out[j]);
     const plen = lenLL([out[i - 1], ...patch]), ref = fb ? fb.len : frame.distTo(out[i - 1], out[j]);
     if (plen > GATE_PATCH_RATIO * ref + GATE_PATCH_SLACK_M) {
-      if (!fb) return { route: fallback.slice(), abandoned: true, splices };
+      if (!fb) return giveUp();
       patch = [...fb.pts, out[j]];
     }
     out.splice(i, j - i + 1, ...patch);
     // (the loop goes on from the patch's own first leg - see the note above)
   }
-  return { route: out, abandoned: false, splices };
+  return { route: out, abandoned: false, splices, unclear: bad.length, unclearM: null, bad };
+}
+
+/**
+ * THE LEGS OF A ROUTE THAT DO NOT PASS THE GATE'S LAW at `buf`, with nothing mended: leg i runs route[i - 1] ->
+ * route[i]. What gateLegClear asks of a fallback it ships, and what a caller that prunes that fallback asks of the
+ * route it ships itself (channelLaneRoute, passage.js keepStandoff).
+ *
+ * With no floor it is the gate's own law, leg for leg: a leg the gate would splice is a leg listed.
+ *
+ * ⚠ WITH A FLOOR (`opts.floor` under `buf`: the standoff's re-gate, the buffer its floor) IT IS TWO ASKS, and a leg
+ * either does not pass is listed. At `buf`, with the run out of a blocked start (into a blocked goal) left out. And
+ * the whole route again at the floor, as the floor's own gate asks it. For an end outside the floor that is the
+ * gate's law to the letter: its run clear at the floor, the rest clear at `buf`.
+ * For an end INSIDE the floor the gate has no law a leg can pass. It splices the run, and splices the patch, until
+ * the cap gives the route up, so every departure from a berth inside the buffer in a set ships the search's own
+ * route. Her own berth is not news, and a leg that leaves it as the buffer's gate would let it is not listed: no
+ * nearer what blocks her than she lies, less a quarter of the floor, and clear at the floor from where that water
+ * ends.
+ *
+ * @returns {{legs:number[], m:?number}}  `legs`: every leg listed. `m`: THE CLEARANCE THEY DO NOT KEEP - the floor
+ *   where one of them does not pass the floor's own law, else `buf`; null where none is listed. It is what the
+ *   page tells the operator, so it is said here, where both answers can be asked for, and handed on as it is.
+ */
+export function gateUnclear(route, frame, ko, buf, opts = {}) {
+  if (!route || route.length < 2) return { legs: [], m: null };
+  const asked = (at, how) => gateLegClear(route, null, frame, ko, at, { ...how, ask: true }).bad;
+  if (!(opts.floor != null && opts.floor < buf)) { const legs = asked(buf, {}); return { legs, m: legs.length ? buf : null }; }
+  const under = asked(opts.floor, {});
+  const legs = [...new Set([...asked(buf, { runsFree: true }), ...under])].sort((a, b) => a - b);
+  return { legs, m: under.length ? opts.floor : legs.length ? buf : null };
 }
 
 
@@ -5249,7 +5307,10 @@ export function channelLaneRoute(pathLL, frame, ko, buf, opts = {}) {
   const finish = (path, keepV, passV) => {
     const g = gateLegClear(smoothTrack(path, frame, ko, buf, { keep: keepV }), pathLL, frame, ko, buf);
     const clean = pruneStitch(g.route, frame, ko, buf, { keep: passV, stubs });
-    return { g, clean, mk: marksKept(clean, frame, passed.marks) };
+    // (a fallback the gate shipped with a leg that does not pass: asked again of what the prune left, which ships -
+    //  the prune drops a corner only where the leg across it is clear, so it can take such a leg away and add none)
+    const unclear = g.unclear > 0 ? gateUnclear(clean, frame, ko, buf) : { legs: [], m: null };
+    return { g, clean, unclear, mk: marksKept(clean, frame, passed.marks) };
   };
   // ⚠ AND THE REACH LANE IS KEPT ONLY WHERE THE ROUTE THAT SHIPS IS NO WORSE FOR IT: no mark on
   // its wrong hand that the route without it has right, no lane the gate had to abandon, no
@@ -5545,6 +5606,7 @@ export function channelLaneRoute(pathLL, frame, ko, buf, opts = {}) {
       withoutReach = { route: J.plain.clean, keep: passed.pass || keep0 };
     }
     const { g, clean, mk } = fin;
+    const unclear = fin.unclear;                             // (what `finish` asked of a fallback that ships)
     // ⚠ THE KNOT PRUNE KEEPS A RUN'S PASS POINT, NOT ITS ENDS (`pass`) - an end gives way and the
     // pass point never does (markPassRoute). With every vertex kept, a standoff splice that
     // overshot a run's first vertex and turned back onto it shipped a Z: 101 degrees, 12.6 m,
@@ -5634,6 +5696,9 @@ export function channelLaneRoute(pathLL, frame, ko, buf, opts = {}) {
       withoutReach: ridden ? withoutReach : null,              // (... and asks again whether the reach lane is kept)
       reachLaid: !!reach.used,                                 // (the reach lane was laid, kept or not: `how.reach` says if it ships)
       gapsBase: gaps0 && used,                                 // (`how.gaps` but the stretches cut: for keepStandoff, which may not keep it)
+      // (the legs of a fallback that ships which the gate's law does not pass, and the clearance they do not keep:
+      //  gateUnclear. 0 and null for a route the gate kept)
+      unclear: unclear.legs.length, unclearM: unclear.m,
     };
   }
 }

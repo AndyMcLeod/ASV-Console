@@ -5115,6 +5115,30 @@ function stationing(beh, sogKn, cogDeg, o = {}) {
         () => "sent " + JSON.stringify(q3.paths) + "; logged inside_standoff "
             + (q3.la ? JSON.stringify(q3.la.data.inside_standoff) : "(no record)")
             + "; " + JSON.stringify(q3.said));
+  // 5t2 (2027-01-02, item 4 of the plan of 2027-01-01). THE ROUTER'S OTHER WAY OF BEING INSIDE THE STANDOFF: the way in was
+  // found at it, and the route that ships has legs the gate's law does not pass (`unclear`, and `unclearM`, the clearance
+  // not kept - passage.js planNogoRoute). It was said as "no way in at that clearance, so it keeps your keep-clear buffer
+  // only", which is false twice over where such a leg does not keep the buffer.
+  const q4 = await legNoOp({route: [ll(100, 60), ll(200, 0)], direct: false, routed: true,
+                            insideStandoff: true, standoffM: 20.63, bufferM: 3, unclear: 2, unclearM: 20.63});
+  const q5 = await legNoOp({route: [ll(100, 60), ll(200, 0)], direct: false, routed: true,
+                            insideStandoff: true, standoffM: 20.63, bufferM: 3, unclear: 1, unclearM: 3});
+  const butNot = (q) => q.said.map((b) => (/(, but NOT at the .*? hold her there)/.exec(b) || [])[1] || null);
+  check("5t2. ... and a LEG way in whose own route does not keep the standoff is PERFORMED and SAID AS THAT, on both its "
+        + "lines: on how many legs, and that it passes inside the buffer where it does - never that there was no way in "
+        + "at that clearance, nor that it keeps the buffer. The record holds the count (`unclear_legs`), 0 for a way in "
+        + "the search found only at the buffer",
+        () => q4.paths.includes("/api/cmd/goto") && q5.paths.includes("/api/cmd/goto")
+              && JSON.stringify(butNot(q4)) === JSON.stringify(Array(2).fill(", but NOT at the 21 m the plan was laid at - the planner's own "
+                   + "route does not keep it on 2 leg(s); expect the guard to slow or hold her there"))
+              && JSON.stringify(butNot(q5)) === JSON.stringify(Array(2).fill(", but NOT at the 21 m the plan was laid at - the planner's own "
+                   + "route does not keep it on 1 leg(s), and passes inside your 3 m keep-clear buffer; expect the guard to slow or hold her there"))
+              && JSON.stringify(butNot(q3)) === JSON.stringify(Array(2).fill(", but NOT at the 21 m the plan was laid at - there is no way in "
+                   + "at that clearance, so it keeps your 3 m keep-clear buffer only; expect the guard to slow or hold her there"))
+              && !!q4.la && q4.la.data.inside_standoff === true && q4.la.data.unclear_legs === 2
+              && !!q5.la && q5.la.data.unclear_legs === 1 && !!q3.la && q3.la.data.unclear_legs === 0,
+        () => JSON.stringify({ q3: butNot(q3), q4: butNot(q4), q5: butNot(q5),
+                               logged: [q3, q4, q5].map((q) => q.la ? q.la.data.unclear_legs : "(no record)") }));
 }
 {
   // 5s/5s2: the SURVEY path's insideStandoff disclosure (resumeHeldRun). 5o's geometry - the dock finger plus
@@ -5146,6 +5170,28 @@ function stationing(beh, sogKn, cogDeg, o = {}) {
         () => !/NOT at the/.test(b5b) && !!la5b && la5b.data.inside_standoff === false,
         () => "logged inside_standoff " + (la5b ? JSON.stringify(la5b.data.inside_standoff) : "(no record)")
             + "; banner " + JSON.stringify(b5b.slice(0, 220)));
+  // 5s3 (2027-01-02): the survey path's copy of 5t2 - one surface fixed and its twin missed is this feature's recurring
+  // defect, so each has its own check.
+  const runIn = async (pin) => {
+    offLines(both5, EAST3());
+    frame(); nowHolding(); sent = []; banners = []; notes = []; logged = []; pinCalls = [];
+    pinNext = pin;
+    frame(); await settle();
+    pinNext = null;
+    return { said: banners.concat(notes).map((b) => (/(, but NOT at the .*? hold her there)/.exec(b) || [])[1] || null).filter(Boolean),
+             la: logged.find(e => e.kind === "ais_around") };
+  };
+  const r2 = await runIn({route: [ll(50, 0)], direct: true, routed: false, insideStandoff: true, standoffM: 20.63, bufferM: 3, unclear: 2, unclearM: 20.63});
+  const r1 = await runIn({route: [ll(50, 0)], direct: true, routed: false, insideStandoff: true, standoffM: 20.63, bufferM: 3, unclear: 1, unclearM: 3});
+  check("5s3. ... and the SURVEY resume says a way in whose own route does not keep the standoff AS THAT, on both its lines: "
+        + "on how many legs, and that it passes inside the buffer where it does; the record holds the count",
+        () => JSON.stringify(r2.said) === JSON.stringify(Array(2).fill(", but NOT at the 21 m the plan was laid at - the planner's own "
+                   + "route does not keep it on 2 leg(s); expect the guard to slow or hold her there"))
+              && JSON.stringify(r1.said) === JSON.stringify(Array(2).fill(", but NOT at the 21 m the plan was laid at - the planner's own "
+                   + "route does not keep it on 1 leg(s), and passes inside your 3 m keep-clear buffer; expect the guard to slow or hold her there"))
+              && !!r2.la && r2.la.data.inside_standoff === true && r2.la.data.unclear_legs === 2
+              && !!r1.la && r1.la.data.unclear_legs === 1 && !!la5 && la5.data.unclear_legs === 0,
+        () => JSON.stringify({ r2: r2.said, r1: r1.said, logged: [la5, r2.la, r1.la].map((l) => l ? l.data.unclear_legs : "(no record)") }));
 }
 
 // ═══ 30. THE WAY ROUND WITHOUT THE STOP (2026-11-04, Andy: "The ASV still waits at least 30 seconds on

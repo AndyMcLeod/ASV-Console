@@ -2440,6 +2440,92 @@ console.log("\n-- 55: a chart read the console gave no answer is not a refusal o
         JSON.stringify({ go: goS.banner(), tr: trS.banner(), rth: rthS.banner(), quiet: [goQ.banner(), trQ.banner()] }));
 }
 
+{ // 59-59d (2027-01-02, item 4 of the plan of 2027-01-01). INSIDE THE STANDOFF IS SAID BY ITS CAUSE, AND A TRANSIT SAYS IT
+  //     TOO. The planners count a route whose own legs do not pass the gate's law (`unclear`, and `unclearM`, the
+  //     clearance they do not keep: passage.js planNogoRoute, routePlan) beside one the search found only at the buffer.
+  //     The banners had one sentence, "no route at that clearance", which is false of such a route; and a drawn
+  //     transit's banner said nothing of either, though routePlan had always counted its legs.
+  const R2 = () => [{ lat: 43.0, lon: -70.5 }, { lat: 43.01, lon: -70.49 }];
+  const R4 = () => [{ lat: 43.0, lon: -70.5 }, { lat: 43.004, lon: -70.497 }, { lat: 43.007, lon: -70.493 }, { lat: 43.01, lon: -70.49 }];
+  const PL = (o) => Object.assign({ route: R2(), holdClear: 12, routed: false, lane: null, partial: false, heldOff: null, degraded: false,
+                                    error: null, reason: null, unroutable: [], moored: [] }, o || {});
+  const TAIL = " — expect the guard to slow or hold her there.";
+  const goTo = async (o) => { const w = world({ plan: PL(o) }); await w.doGoTo({ lat: 43.01, lon: -70.49 }); return w; };
+  const rth = async (o) => { const w = world({ plan: PL(o) }); await w.doRTH({}); return w; };
+  const tr = async (o, ht) => { const w = world({ plan: PL(o), ht }); await w.doTransit(); return w; };
+  // (the plan says the clearances it was laid at: `standoffM`, and `bufferM`, the keep-clear buffer)
+  const FOUND = { insideStandoff: true, standoffM: 19.5, bufferM: 3 };
+  const LACK_STD = { ...FOUND, unclear: 2, unclearM: 19.5 }, LACK_BUF = { ...FOUND, unclear: 1, unclearM: 3 };
+  // ... and where the standoff is no more than the buffer, the gate that gave the route up was the buffer's own
+  const CALM = { insideStandoff: true, standoffM: 3, bufferM: 3, unclear: 1, unclearM: 3 };
+  const g = [await goTo(FOUND), await goTo(LACK_STD), await goTo(LACK_BUF), await goTo(CALM)];
+  const h = [await rth(FOUND), await rth(LACK_STD), await rth(LACK_BUF), await rth(CALM)];
+  const IN = " ⚠ inside the 19.5 m transit standoff (", IN3 = " ⚠ inside the 3.0 m transit standoff (";
+  const BUF1 = "the planner's own route does not keep it on 1 leg(s), and passes inside your 3.0 m keep-clear buffer)";
+  check("59. A GO-TO AND A RETURN SAY WHY SHE IS INSIDE THE STANDOFF: found only at the buffer, 'no route at that clearance', as "
+        + "before; a route whose own legs do not keep it, that and on how many legs; and where such a leg does not keep the "
+        + "buffer either, that it passes inside the buffer, with its size - also where the standoff is no more than the "
+        + "buffer - never 'no route at that clearance' of a route that was found at it. Each is sent",
+        [...g, ...h].every((w) => w.out.posts.length === 1)
+        && g[0].banner() === "Go-To: direct" + IN + "no route at that clearance)" + TAIL
+        && g[1].banner() === "Go-To: direct" + IN + "the planner's own route does not keep it on 2 leg(s))" + TAIL
+        && g[2].banner() === "Go-To: direct" + IN + BUF1 + TAIL
+        && g[3].banner() === "Go-To: direct" + IN3 + BUF1 + TAIL
+        && h[0].banner() === "RTH: direct" + IN + "no route at that clearance)" + TAIL
+        && h[1].banner() === "RTH: direct" + IN + "the planner's own route does not keep it on 2 leg(s))" + TAIL
+        && h[2].banner() === "RTH: direct" + IN + BUF1 + TAIL
+        && h[3].banner() === "RTH: direct" + IN3 + BUF1 + TAIL,
+        JSON.stringify({ go: g.map((w) => w.banner()), rth: h.map((w) => w.banner()) }));
+  const LEGS = " ⚠ 2 transit leg(s) run inside the 19.5 m transit standoff (", LEG = " ⚠ 1 transit leg(s) run inside the 19.5 m transit standoff (";
+  const T19 = { standoffM: 19.5, bufferM: 3 };
+  const t = [await tr({ ...T19, insideStandoff: 2 }),
+             await tr({ ...T19, insideStandoff: 3, unclear: 3, unclearLegs: 2, unclearM: 3 }),   // (3 route legs, on 2 plan legs)
+             await tr({ ...T19, insideStandoff: 1, unclear: 2, unclearLegs: 1, unclearM: 19.5 }),
+             await tr({ ...T19, insideStandoff: 1, unclear: 1, unclearLegs: 1, unclearM: 3 }),
+             await tr({ standoffM: 3, bufferM: 3, insideStandoff: 1, unclear: 1, unclearLegs: 1, unclearM: 3 })];
+  check("59b. ⚠ A DRAWN TRANSIT SAYS ITS LEGS INSIDE THE STANDOFF, which no banner of a transit's did: how many, and why - no "
+        + "route at that clearance; on how many of them the planner's own route does not keep it (plan legs, not the legs "
+        + "of their routes); and that it passes inside the buffer where it does, also where the standoff is no more than "
+        + "the buffer. With no detour it is 'direct', "
+        + "never 'clear'. Each is sent",
+        t.every((w) => w.out.posts.length === 1)
+        && t[0].banner() === "Transit: direct." + LEGS + "no route at that clearance)" + TAIL
+        && t[1].banner() === "Transit: direct. ⚠ 3 transit leg(s) run inside the 19.5 m transit standoff (no route at that clearance; "
+                             + "on 2 of them the planner's own route does not keep it, "
+                             + "and passes inside your 3.0 m keep-clear buffer)" + TAIL
+        && t[2].banner() === "Transit: direct." + LEG + "the planner's own route does not keep it)" + TAIL
+        && t[3].banner() === "Transit: direct." + LEG + "the planner's own route does not keep it, and passes inside your 3.0 m keep-clear buffer)" + TAIL
+        && t[4].banner() === "Transit: direct. ⚠ 1 transit leg(s) run inside the 3.0 m transit standoff (the planner's own route does not keep it, "
+                             + "and passes inside your 3.0 m keep-clear buffer)" + TAIL,
+        JSON.stringify(t.map((w) => w.banner())));
+  // 59d. A TARGET HELD OFF: the way to the point held off it is her route as much, and its banner said nothing of the standoff.
+  const OFFP = { heldOff: { m: 110, kind: "a dock / pier" } };
+  const go0 = await goTo(OFFP), goIn = await goTo({ ...OFFP, ...LACK_BUF }), goFound = await goTo({ ...OFFP, ...FOUND });
+  const rt0 = await rth(OFFP), rtIn = await rth({ ...OFFP, ...LACK_STD });
+  const GO_OFF = "Go-To: sits in a dock / pier — holding 110 m off it, at the nearest clear water";
+  const RT_OFF = "RTH: Home sits in a dock / pier — holding 110 m off it, at the nearest clear water";
+  check("59d. ⚠ A GO-TO AND A RETURN HELD OFF SAY IT TOO, after the words that say where she is held: the cause, the legs, "
+        + "the buffer - and one with no leg inside the standoff says what it said before. Each is sent",
+        [go0, goIn, goFound, rt0, rtIn].every((w) => w.out.posts.length === 1)
+        && go0.banner() === GO_OFF + "." && rt0.banner() === RT_OFF + "."
+        && goIn.banner() === GO_OFF + IN + BUF1 + TAIL
+        && goFound.banner() === GO_OFF + IN + "no route at that clearance)" + TAIL
+        && rtIn.banner() === RT_OFF + IN + "the planner's own route does not keep it on 2 leg(s))" + TAIL,
+        JSON.stringify([go0, goIn, goFound, rt0, rtIn].map((w) => w.banner())));
+  const INSIDE1 = { insideStandoff: 1, standoffM: 19.5, bufferM: 3, unclear: 1, unclearLegs: 1, unclearM: 3 };
+  const detour = await tr({ ...INSIDE1, route: R4(), routed: true }), held = await tr(INSIDE1, { heldOff: { m: 110, kind: "a dock / pier" } });
+  const quiet = await tr({}), noted = await tr({ aisStale: "the AIS read is 52 s old" });
+  check("59c. ... after the detour's words, and after a last point held off; and a transit with no leg inside the standoff "
+        + "says what it said before - nothing at all with no detour and no note, 'clear' with a note",
+        [detour, held, quiet, noted].every((w) => w.out.posts.length === 1)
+        && detour.banner() === "Transit: routed clear of keep-outs (2 detour waypoint(s) added)." + LEG
+                               + "the planner's own route does not keep it, and passes inside your 3.0 m keep-clear buffer)" + TAIL
+        && held.banner() === "Transit: the last point sits in a dock / pier — holding 110 m off it, at the nearest clear water." + LEG
+                             + "the planner's own route does not keep it, and passes inside your 3.0 m keep-clear buffer)" + TAIL
+        && quiet.banner() === "" && noted.banner() === "Transit: clear · NOT laid round the vessels not under way - the AIS read is 52 s old.",
+        JSON.stringify({ detour: detour.banner(), held: held.banner(), quiet: quiet.banner(), noted: noted.banner() }));
+}
+
 { // 57. ONE ID NAMES ONE CHECK (2026-11-16, the merge review's residual 6). Two checks here were both "54" - the new
   //     mission's history, and a lock transit's exact point (56 now) - so the manual, the hook's advice and a red line that
   //     cited "54" each named two. Counted as the checks run (check, above), and asked last

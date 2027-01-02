@@ -72,7 +72,7 @@ import { dSeg, inBB, pinp } from "./core_geometry.js";
 // rest pass straight through to this console's importers, which are untouched.
 import { LANE_FRAC, SEG_LEN_M, buoyChannelLane, narrowChannelLane, smoothTrack,
          chartedChannelLane, markPassRoute, marksKept, markVerdicts, tallyMarks, chartedRide, chartWrongSaid, handVerdicts,
-         gateLegClear, channelSpanKeepouts, channelTurnKeepouts,
+         gateLegClear, gateUnclear, channelSpanKeepouts, channelTurnKeepouts,
          routeAround, routeAroundSeg, pruneStitch, legPath,
          channelLaneRoute as coreChannelLaneRoute,
          stampSeg, dilateGrid, rasterKeepouts } from "./routing.js";
@@ -1468,9 +1468,20 @@ export function planNogoRoute(from, to, opts){
   const out = beyondChart([{lat: from.lat, lon: from.lon}, ...route], nogo.bbox, undefined, nogo.unread);
   if(out) return {error: beyondChartSay(out), uncharted: {...out, route},
                   reason: {mode: "uncharted", info: {kind: "water the chart was not read over"}, at: out.at, near: !(out.outM > 0)}};
+  // ⚠ AND A ROUTE THE GATE GAVE UP ON IS COUNTED (2027-01-02; routing.js gateLegClear, A FALLBACK THAT SHIPS IS ASKED
+  // TOO). `insideStandoff` said only that the search found no way at the standoff. Where the gate gave the lane's
+  // route up and the search's own shipped with a leg that does not pass the gate's law, she is inside the standoff
+  // as surely, and it was false. `unclear` is how many such legs ship and `unclearM` the clearance they do not keep
+  // (the buffer, or the standoff), as the lane pass said them of the route it shipped, on the model it planned on.
+  // `bufferM` is the keep-clear buffer the plan was laid at, so the page can tell which of the two it is - also where
+  // the standoff is no more than the buffer, and the gate that gave the route up was the buffer's own.
+  // ⚠ NOT YET: a local track laid after it (below) is not asked again. It is clear at that clearance by its own rule,
+  // so a leg it replaced would still be counted.
+  const unclear = kr.unclear || 0;
   return {route, direct: !routed, routed, lane: kr.lane, partial: kr.partial,
           how: kr.how, marks: kr.marks,
-          heldOff, holdClear, insideStandoff, standoffM: want,
+          heldOff, holdClear, insideStandoff: insideStandoff || unclear > 0,
+          unclear, unclearM: kr.unclearM ?? null, standoffM: want, bufferM: buf,
           openWater: openWater && {used: openWater.used, why: openWater.why, held: owHeld, lenM: openWater.lenM ?? null,
                                    lenRouterM: openWater.lenRouterM ?? null, clearM: openWater.clearM ?? null, exposure: openWater.exposure ?? null,
                                    exposureRouter: openWater.exposureRouter ?? null, ends: openWater.ends ?? null},
@@ -1692,12 +1703,19 @@ export function deepWhy(deep, fmt){
            + " with the margin not kept (her floor and buffer only), marked in orange on the chart: " + list.join("; ")}, ...soft];
 }
 /** The lane pass's result re-gated at `want` (every leg clear of the standoff, spliced with the standoff's own
- *  route where it is not) and re-pruned at it. The lane is kept wherever the gate did not have to abandon it. */
+ *  route where it is not) and re-pruned at it. The lane is kept wherever the gate did not have to abandon it.
+ *  `unclear` (2027-01-02): where the gate gave the route up, the legs of what ships here that do not pass its law
+ *  (routing.js gateUnclear: at `want`, and as the buffer's own gate asks the whole of it), and `unclearM`, the
+ *  clearance they do not keep: the buffer, or `want`. 0 and null otherwise. The planners count such a route as
+ *  one inside the standoff. */
 export function keepStandoff(kr, fallback, ref, ko, want){
   const gate = (r) => {
     const g = gateLegClear(r.route, fallback, ref, ko, want, {floor: nogo.buffer});   // (a patch out of her start, at its own radius)
     const route = pruneStitch(g.route, ref, ko, want, {keep: r.keep, stubs: kr.stubs});   // (the marks' runs: see channelLaneRoute)
-    return {g, route, keep: r.keep, v: markVerdicts(route, ref, kr.marks)};
+    // (a fallback the gate shipped with a leg that does not pass: asked again of what the prune left - channelLaneRoute's)
+    const u = g.unclear > 0 ? gateUnclear(route, ref, ko, want, {floor: nogo.buffer}) : null;
+    return {g, route, unclear: u ? u.legs.length : 0, unclearM: u ? u.m : null, keep: r.keep,
+            v: markVerdicts(route, ref, kr.marks)};
   };
   let shipped = gate(kr), reach = !!(kr.how && (kr.how.reach || kr.how.natural));   // (a natural channel's lane is the reach lane's)
   const gave = (kr.how && kr.how.gaveWay) || [];    // (where the chart's lane gave way to a mark: kept through a relay, below)
@@ -1776,7 +1794,8 @@ export function keepStandoff(kr, fallback, ref, ko, want){
   // in water where she was to).
   const said = lane && (how.pairs || how.charted || how.narrow || how.reach || how.natural || how.gaps || mk.kept > 0 || mk.wrong > 0
                         || how.chartWrong.length > 0);
-  return {route, lane: said, partial: said && (how.gaps || mk.wrong > 0 || how.chartWrong.length > 0), how, marks: kr.marks, keep: shipped.keep};
+  return {route, lane: said, partial: said && (how.gaps || mk.wrong > 0 || how.chartWrong.length > 0), how, marks: kr.marks, keep: shipped.keep,
+          unclear: shipped.unclear, unclearM: shipped.unclearM};
 }
 /** The model a plan's leg INTO `wp` is routed on when it is a survey's own leg (routePlan's `ropts.svKo`, keyed by the
  *  survey's id on the waypoint), or null - the chart's own. routePlan records it beside each leg it refuses
@@ -1829,6 +1848,9 @@ export function routePlan(start, wps, keepRightAll, standoffM, transitAt, ropts)
   // back afterwards: this runs channelLaneRoute once per leg, so a per-call flag would
   // report only whichever leg happened to be last.
   let lane = false, partial = false, insideStandoff = 0;
+  // (legs of the routes that ship which the gate's law does not pass, the plan legs they lie on, and the least
+  //  clearance one of them does not keep: planNogoRoute's `unclear` and `unclearM`, and routing.js gateLegClear)
+  let unclear = 0, unclearLegs = 0, unclearM = null;
   const how = {pairs: false, charted: false, narrow: false, reach: false, natural: false, gaps: false,
                marks: {kept: 0, wrong: 0, stbd: 0, port: 0}};
   const dfs = [], runs = [];                                     // deep water first, each transit leg's (deepFirst)
@@ -1864,6 +1886,7 @@ export function routePlan(start, wps, keepRightAll, standoffM, transitAt, ropts)
   const cfMode = V.CHANNEL_FIRST === false ? false : ((ropts && ropts.openWater) || (keepRightAll ? "detours" : "all"));
   const owLegs = [];
   wps.forEach((wp, i)=>{
+    const insideWas = insideStandoff;                            // (a leg is inside the standoff once, whatever put it there)
     const transit = keepRightAll || i===0 || !!(transitAt && transitAt.has(i));   // the legs the page routes itself
     // (a transit's model holds the vessels not under way; a survey's own leg is on its survey's water - `svKo`)
     const kSv = transit ? null : surveyLegKo(ropts, wp);
@@ -1946,6 +1969,13 @@ export function routePlan(start, wps, keepRightAll, standoffM, transitAt, ropts)
         if(cf.taken.length){ cfs.gainM += cf.gainM || 0; cfs.dLenM += cf.dLenM || 0; }   // (what shipped: channelFirstPass)
       }
       seg = kr.route; if(kr.lane) lane = true; if(kr.partial) partial = true;
+      // ⚠ A LEG WHOSE ROUTE THE GATE GAVE UP ON IS COUNTED, as planNogoRoute's: inside the standoff - once, where the
+      // search found it only at the buffer too - and said with the least clearance such a leg does not keep.
+      if((kr.unclear || 0) > 0){
+        unclear += kr.unclear; unclearLegs++;
+        unclearM = unclearM == null ? kr.unclearM : Math.min(unclearM, kr.unclearM);
+        insideStandoff = insideWas + 1;
+      }
       // (its margin water as it ships: from her position on the first leg, at its end on the last - else at a waypoint)
       if(df) for(const r of marginRuns(seg, ref, kL, found, df.ko.deep.soft))   // (as the leg was planned: softened)
         runs.push({...r, w1: out.length + r.v1 - 1,             // (the stretch's end in the plan's route: seg[k] is out[out.length + k - 1])
@@ -1994,7 +2024,8 @@ export function routePlan(start, wps, keepRightAll, standoffM, transitAt, ropts)
   // included, since a survey line over water nobody read is no more checked than a transit over it. `uncharted` is null
   // or what beyondChart found; the route is still returned, and the page refuses it (doTransit, doUpload).
   const uncharted = beyondChart([{lat: start.lat, lon: start.lon}, ...out], nogo.bbox, undefined, nogo.unread);
-  return {route: out, unroutable, lane, partial, how, insideStandoff, standoffM: want, uncharted, openWater: owLegs,
+  return {route: out, unroutable, lane, partial, how, insideStandoff, unclear, unclearLegs, unclearM, standoffM: want, bufferM: buf,
+          uncharted, openWater: owLegs,
           moored: mooredPassed([{lat: start.lat, lon: start.lon}, ...out], ref, koT.moored),
           aisStale: passageAisStale(tKo),                   // (a read of the vessels too old to lay round, said: planNogoRoute's)
           special: specialSaid([{lat: start.lat, lon: start.lon}, ...out], ref, ko),

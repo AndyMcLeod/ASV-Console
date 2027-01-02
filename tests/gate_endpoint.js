@@ -65,6 +65,21 @@
 //   the gate's run asked with no floor, or the run out of the start (into the goal) not asked -> 25d
 //   a start touching the pier never led out by the gate                                  -> 4
 //   ... or led out under a floor the gate is given (the standoff's re-gate)                 -> 25e
+//   (2027-01-02, a fallback that ships is asked and counted; against sidecar copies of routing.js and passage.js:)
+//   the standoff's ask puts its runs to the gate's own rule (all of them, out of a start, into a goal)  -> 28c
+//   the ask lists nothing, or the leg before                                               -> 28, 28b
+//   a fallback that ships is counted 0, or its clearance not said, or counted with no floor  -> 28e
+//   the fallback not asked at the splice cap / for want of a patch / for a patch too long  -> 28e
+//   a floor not looked at; only one of the two asks lists                                   -> 28c, 28d
+//   the floor's ask leaves its runs out                                                     -> 28d
+//   what is not kept never the floor, always the floor, or unsaid with no floor            -> 28c, 28
+//   the lane pipeline asks the route before its prune, or nothing, or hands nothing on     -> 28g
+//   the standoff's re-gate likewise, or asks with no floor                                  -> 28f
+//   a planner hands on no count or no clearance, or says the standoff for its buffer        -> 28h, 28i
+//   a route the gate gave up on not counted inside the standoff (a Go-To, a plan's leg)      -> 28h, 28i
+//   a plan's count its last leg's; its legs not counted, or counted by their routes' legs    -> 28k
+//   a plan says the greatest clearance not kept, or its first such leg's, or its last's      -> 28k
+//   a leg found at the buffer whose route is given up counted twice; every transit leg counted -> 28l, 28i
 
 function __crash(e) {
   console.log("  FAIL 0. the suite itself CRASHED before finishing - " +
@@ -822,6 +837,312 @@ check("25e. ... AND A GATE GIVEN A FLOOR KEEPS IT: in the standoff's re-gate (a 
         !!got && got.a === null && /not a number/.test(got.b || "") && /not a number/.test(got.c || "") && got.d > 0,
         () => (got ? JSON.stringify(got) + " in " + ms + " ms" : "no answer in " + ms + " ms" + (r.error ? " (" + r.error.code + ")" : "")
               + ((r.stderr || "").trim() ? " | " + r.stderr.trim().split("\n")[0].slice(0, 120) : "")));
+}
+
+// ── A FALLBACK THAT SHIPS IS ASKED TOO, AND COUNTED (2027-01-02: the belt left under finding 2 of the review of 2026-11-29) ──
+// The gate handed its fallback back as it came: "router-clear by construction". gateUnclear asks a route's legs under the
+// gate's law and mends nothing. The gate says of a fallback it ships how many legs do not pass (`unclear`) and the
+// clearance they do not keep (`unclearM`); the lane pipeline and the standoff's re-gate say it of the route they ship;
+// planNogoRoute and routePlan count such a leg as one inside the standoff.
+{
+  const R = require("../static/js/routing.js");
+  const P = require("../static/js/passage.js"), { nogo } = require("../static/js/state.js");
+  // (a name the old code does not have, so it is called inside a check: each check then fails by its own name.
+  //  `ask`: the legs listed; `lacks`: the clearance they do not keep)
+  const ask = (...a) => R.gateUnclear(...a).legs, lacks = (...a) => R.gateUnclear(...a).m;
+  const STD = 19.5;
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const landRect = (e0, n0, e1, n1) => { const r = [{ e: e0, n: n0 }, { e: e1, n: n0 }, { e: e1, n: n1 }, { e: e0, n: n1 }];
+                                         return { ring: r, bb: bbOf(r), kind: "land" }; };
+  // the pier of checks 1-8, and a pile beside the way north out of a berth on its north face
+  const withPile = (e, n) => ({ ...PIER, points: [{ e, n, r: 0, kind: "a pile" }] });
+  const OUT = [LL(0, 47), LL(0, 120), LL(0, 320)];       // from a berth 1 m off the face, straight out
+  const ALONG = [LL(0, 47), LL(30, 46.1), LL(30, 120), LL(0, 320)];   // ... along the face first, closing to 0.1 m
+
+  check("28. the ask with no floor is the gate's own law, leg for leg: a clear route lists nothing, a leg through the "
+        + "pier and a leg 2 m off its end are listed and a leg 3.5 m off is not - a route is listed exactly where the "
+        + "gate splices it, and what the legs listed do not keep is the gate's clearance",
+        () => {
+          const routes = [[LL(0, 60), LL(0, 120), LL(30, 200)], routeTo(120), [LL(62, 0), LL(62, 100)], [LL(63.5, 0), LL(63.5, 100)]];
+          const got = routes.map((r) => ask(r, F, PIER, BUF));
+          return same(got, [[], [2], [1], []])
+              && same(routes.map((r) => lacks(r, F, PIER, BUF)), [null, BUF, BUF, null])
+              && routes.every((r, k) => (gateLegClear(r, r, F, PIER, BUF).splices > 0) === (got[k].length > 0));
+        },
+        () => JSON.stringify([[LL(0, 60), LL(0, 120), LL(30, 200)], routeTo(120), [LL(62, 0), LL(62, 100)], [LL(63.5, 0), LL(63.5, 100)]]
+                             .map((r) => ({ listed: ask(r, F, PIER, BUF), lacks: lacks(r, F, PIER, BUF),
+                                            splices: gateLegClear(r, r, F, PIER, BUF).splices }))));
+
+  check("28b. ... her run out of a berth inside the buffer included: led straight out it lists nothing; along the pier's "
+        + "face, closing on it to 0.1 m, the leg that closes and the leg that leaves from there are listed",
+        () => blocked(F.toEN(OUT[0]), PIER, BUF) && same(ask(OUT, F, PIER, BUF), []) && same(ask(ALONG, F, PIER, BUF), [1, 2]),
+        () => "straight out " + JSON.stringify(ask(OUT, F, PIER, BUF)) + ", along the face " + JSON.stringify(ask(ALONG, F, PIER, BUF)));
+
+  check("28c. WITH A FLOOR, AN END OUTSIDE IT is asked as the gate asks it: from 10 m off the pier in a 19.5 m standoff a "
+        + "first leg that comes in to 5 m lists nothing with the buffer as the floor (check 11's leg) and is listed with "
+        + "none; one that comes in to 2 m is listed, with the leg that leaves from there, and what they do not keep is "
+        + "THE BUFFER; a corner 14 m off the pier between two ends in clear water lists both its legs, and what they do "
+        + "not keep is THE STANDOFF - at the buffer it lists neither; and INTO a goal 10 m off the pier it is the same, "
+        + "the two routes run the other way: nothing listed in to 5 m, both legs in to 2 m",
+        () => {
+          const in2 = [LL(0, 56), LL(40, 48), LL(80, 160)], mid = [LL(-100, 200), LL(0, 60), LL(100, 200)];
+          const back = (r) => r.slice().reverse();
+          return same(ask(NEAR, F, PIER, STD, { floor: BUF }), []) && lacks(NEAR, F, PIER, STD, { floor: BUF }) === null
+              && same(ask(back(NEAR), F, PIER, STD, { floor: BUF }), []) && lacks(back(NEAR), F, PIER, STD, { floor: BUF }) === null
+              && ask(back(NEAR), F, PIER, STD).length > 0
+              && same(ask(back(in2), F, PIER, STD, { floor: BUF }), [1, 2]) && lacks(back(in2), F, PIER, STD, { floor: BUF }) === BUF
+              && ask(NEAR, F, PIER, STD).length > 0 && lacks(NEAR, F, PIER, STD) === STD
+              && gateLegClear(NEAR, NEAR, F, PIER, STD, { floor: BUF }).splices === 0
+              && same(ask(in2, F, PIER, STD, { floor: BUF }), [1, 2]) && lacks(in2, F, PIER, STD, { floor: BUF }) === BUF
+              && same(ask(mid, F, PIER, STD, { floor: BUF }), [1, 2]) && lacks(mid, F, PIER, STD, { floor: BUF }) === STD
+              && same(ask(mid, F, PIER, BUF), []);
+        },
+        () => { const in2 = [LL(0, 56), LL(40, 48), LL(80, 160)], mid = [LL(-100, 200), LL(0, 60), LL(100, 200)];
+                const one = (r, o) => JSON.stringify(ask(r, F, PIER, STD, o)) + " lacking " + lacks(r, F, PIER, STD, o);
+                const back = (r) => r.slice().reverse();
+                return "in to 5 m " + one(NEAR, { floor: BUF }) + " (no floor " + one(NEAR) + "), in to 2 m " + one(in2, { floor: BUF })
+                       + ", the corner " + one(mid, { floor: BUF }) + " (at the buffer " + JSON.stringify(ask(mid, F, PIER, BUF)) + ")"
+                       + "; into the goal: in to 5 m " + one(back(NEAR), { floor: BUF }) + " (no floor " + one(back(NEAR))
+                       + "), in to 2 m " + one(back(in2), { floor: BUF }); });
+
+  check("28d. ⚠ WITH A FLOOR, AN END INSIDE IT: the gate has no law a leg out of it can pass (it gives the route up), and "
+        + "the ask is the buffer's own - straight out of a berth 1 m off the pier lists nothing, past a pile 3.5 m off "
+        + "the leg nothing, past a pile 1.5 m off it that leg, lacking the buffer, and along the face closing to 0.1 m "
+        + "both legs",
+        () => {
+          const g = gateLegClear(OUT, OUT, F, PIER, STD, { floor: BUF });
+          return g.abandoned && same(ask(OUT, F, PIER, STD, { floor: BUF }), [])
+              && same(ask(OUT, F, withPile(3.5, 60), STD, { floor: BUF }), [])
+              && same(ask(OUT, F, withPile(1.5, 60), STD, { floor: BUF }), [1]) && lacks(OUT, F, withPile(1.5, 60), STD, { floor: BUF }) === BUF
+              && same(ask(ALONG, F, PIER, STD, { floor: BUF }), [1, 2]) && lacks(ALONG, F, PIER, STD, { floor: BUF }) === BUF;
+        },
+        () => "the gate " + (gateLegClear(OUT, OUT, F, PIER, STD, { floor: BUF }).abandoned ? "gave it up" : "KEPT it")
+              + "; straight out " + JSON.stringify(ask(OUT, F, PIER, STD, { floor: BUF })) + ", a pile 3.5 m off "
+              + JSON.stringify(ask(OUT, F, withPile(3.5, 60), STD, { floor: BUF })) + ", 1.5 m off "
+              + JSON.stringify(ask(OUT, F, withPile(1.5, 60), STD, { floor: BUF })) + " lacking "
+              + lacks(OUT, F, withPile(1.5, 60), STD, { floor: BUF }) + ", along the face "
+              + JSON.stringify(ask(ALONG, F, PIER, STD, { floor: BUF })));
+
+  // The slot of check 9: the route's second leg runs through the land, and the patch round the land is too long to take.
+  const THRU = [LL(-30, 0), LL(0, 480), LL(30, 1000)], SEARCH = [LL(-30, 0), LL(-100, 400), LL(-100, 620), LL(30, 1000)];
+  // From the berth, the search's own way and one with a corner 10 m off the pier beyond her own water.
+  const OWN = [LL(0, 47), LL(-29, 76), LL(0, 184), LL(0, 320)], CORNER = [LL(0, 47), LL(-29, 76), LL(40, 56), LL(0, 184), LL(0, 320)];
+
+  // A pond with no way in or out: the leg out of it runs through its wall, and legPath finds no patch at all.
+  const POND = { polys: [landRect(-60, 400, 60, 410), landRect(-60, 510, 60, 520), landRect(-60, 400, -50, 520), landRect(50, 400, 60, 520)],
+                 lines: [], points: [], marks: [], sys: [], chans: [] };
+  const DRY = [LL(0, 460), LL(0, 300)];
+
+  check("28e. ⚠ THE GATE SAYS IT OF A FALLBACK IT SHIPS, whichever way it gave the route up: a patch too long to take (a "
+        + "leg through the land), `unclear` is 1 and `unclearM` the buffer; no patch at all (a leg out of a pond with no "
+        + "way out), the same; spliced with the search's own way, or kept, they are 0 and null; and in the standoff's "
+        + "re-gate, given up at its splice cap from a berth inside the buffer, 0 and null for the search's own way, 2 and "
+        + "the standoff for one with a corner 10 m off the pier, 1 and THE BUFFER for a way out past a pile 1.5 m off it",
+        () => {
+          const a = gateLegClear(THRU, THRU, F, SLOT, BUF), b = gateLegClear(THRU, SEARCH, F, SLOT, BUF);
+          const c = gateLegClear(OWN, OWN, F, PIER, STD, { floor: BUF }), d = gateLegClear(OWN, CORNER, F, PIER, STD, { floor: BUF });
+          const e = gateLegClear(OUT, OUT, F, withPile(1.5, 60), STD, { floor: BUF }), f = gateLegClear(DRY, DRY, F, POND, BUF);
+          const kept = gateLegClear(SEARCH, SEARCH, F, SLOT, BUF);
+          return a.abandoned && a.unclear === 1 && a.unclearM === BUF
+              && f.abandoned && f.splices === 1 && f.unclear === 1 && f.unclearM === BUF
+              && !b.abandoned && b.unclear === 0 && b.unclearM === null && !kept.abandoned && kept.unclear === 0 && kept.unclearM === null
+              && c.abandoned && c.splices > 20 && c.unclear === 0 && c.unclearM === null && d.abandoned && d.unclear === 2 && d.unclearM === STD
+              && e.abandoned && e.unclear === 1 && e.unclearM === BUF;
+        },
+        () => { const a = gateLegClear(THRU, THRU, F, SLOT, BUF), b = gateLegClear(THRU, SEARCH, F, SLOT, BUF);
+                const c = gateLegClear(OWN, OWN, F, PIER, STD, { floor: BUF }), d = gateLegClear(OWN, CORNER, F, PIER, STD, { floor: BUF });
+                const e = gateLegClear(OUT, OUT, F, withPile(1.5, 60), STD, { floor: BUF }), f = gateLegClear(DRY, DRY, F, POND, BUF);
+                const one = (g) => (g.abandoned ? "given up after " + g.splices + ", unclear " : "kept, unclear ") + g.unclear + " lacking " + g.unclearM;
+                return "through the land: " + one(a) + " | out of the pond: " + one(f) + " | the search's way: " + one(b)
+                       + " | the berth, its own way: " + one(c) + " | the berth, the corner: " + one(d) + " | the berth, the pile: " + one(e); });
+
+  // The standoff's re-gate, as planNogoRoute calls it: the lane's route at the buffer, the search's route its fallback.
+  const reGate = (route, fallback, ko) => {
+    const was = nogo.buffer;
+    nogo.buffer = BUF;
+    try { return P.keepStandoff({ route, keep: [], lane: false, how: {}, marks: [], stubs: false }, fallback, F, ko, STD); }
+    finally { nogo.buffer = was; }
+  };
+  // A fallback whose legs inside the standoff no prune can cut: past the pier's west end, 14 m off its corner.
+  const PAST = [LL(0, 47), LL(-30, 80), LL(-70, 56), LL(-110, 20), LL(-110, -200)];
+
+  check("28f. ⚠ WHAT SHIPS IS WHAT IS ASKED: the standoff's re-gate prunes the fallback it is handed back, and says `unclear` "
+        + "of the route that ships - 0 where the prune cut the corner the gate had counted (2), 2 lacking the standoff "
+        + "where it could not, and 1 lacking THE BUFFER for a way out past a pile 1.5 m off it",
+        () => {
+          const cut = reGate(OWN, CORNER, PIER), past = reGate([PAST[0], PAST[1], PAST[4]], PAST, PIER);
+          const pile = reGate(OUT, OUT, withPile(1.5, 60)), own = reGate(OWN, OWN, PIER);
+          const has = (r, e, n) => r.some((p) => { const q = F.toEN(p); return Math.hypot(q.e - e, q.n - n) < 0.5; });
+          return cut.unclear === 0 && cut.unclearM === null && !has(cut.route, 40, 56) && same(ask(cut.route, F, PIER, STD, { floor: BUF }), [])
+              && past.unclear === 2 && past.unclearM === STD && has(past.route, -70, 56)
+              && pile.unclear === 1 && pile.unclearM === BUF && own.unclear === 0 && own.unclearM === null;
+        },
+        () => { const cut = reGate(OWN, CORNER, PIER), past = reGate([PAST[0], PAST[1], PAST[4]], PAST, PIER);
+                const pile = reGate(OUT, OUT, withPile(1.5, 60)), own = reGate(OWN, OWN, PIER);
+                const one = (k) => "unclear " + k.unclear + " lacking " + k.unclearM + " over " + k.route.length + " points";
+                return "the corner: " + one(cut) + " | past the pier's end: " + one(past) + " | past the pile: " + one(pile)
+                       + " | her own way: " + one(own); });
+
+  // (a corner north of the slot's wall whose first leg runs through the land: the gate cannot patch it, and the prune
+  //  cuts the corner - the slot is clear down its middle)
+  const CUT = [LL(-100, 400), LL(40, 560), LL(-100, 700)];
+
+  check("28g. ... and the lane pipeline says it of the route it ships at the buffer: handed a path through the land that "
+        + "its gate cannot patch, `unclear` is 1, lacking the buffer; handed the search's own way, 0 and null; and handed "
+        + "a corner through the land that its prune cuts, 0 and null too, where the gate had counted 1 - what ships is "
+        + "what is asked",
+        () => { const a = R.channelLaneRoute(THRU, F, SLOT, BUF, { lane: false }), b = R.channelLaneRoute(SEARCH, F, SLOT, BUF, { lane: false });
+                const c = R.channelLaneRoute(CUT, F, SLOT, BUF, { lane: false });
+                return a.unclear === 1 && a.unclearM === BUF && b.unclear === 0 && b.unclearM === null
+                    && gateLegClear(CUT, CUT, F, SLOT, BUF).unclear === 1 && c.route.length === 2 && c.unclear === 0 && c.unclearM === null; },
+        () => { const a = R.channelLaneRoute(THRU, F, SLOT, BUF, { lane: false }), b = R.channelLaneRoute(SEARCH, F, SLOT, BUF, { lane: false });
+                const c = R.channelLaneRoute(CUT, F, SLOT, BUF, { lane: false });
+                return "through the land " + a.unclear + " lacking " + a.unclearM + ", the search's way " + b.unclear + " lacking " + b.unclearM
+                       + ", the corner: the gate " + gateLegClear(CUT, CUT, F, SLOT, BUF).unclear + ", shipped " + c.unclear + " lacking " + c.unclearM
+                       + " over " + c.route.length + " points"; });
+
+  // ⚠ THE PLANNERS, ON THE CASE THAT IS NOT MADE UP. A berth 1 m off the pier, and 14 m north of it a row of piles 6 m
+  // apart, with one gap of 4 m: no way through it at a 3 m buffer. In calm water she is led round the row's end. In a
+  // set the search leads her out of the berth by a leg asked no nearer than END_CLEAR_M, the standoff's re-gate gives
+  // every route from inside the buffer up, and the search's own ships: through the row, 0.71 m off a pile.
+  const ROW = { ...PIER, points: [-26, -20, -14, -8, -2, 2, 8, 14, 20, 26].map((e) => ({ e, n: 60, r: 0, kind: "a pile" })) };
+  const planned = (ko, f) => {
+    const was = { ready: nogo.ready, frame: nogo.frame, ko: nogo.ko, buffer: nogo.buffer };
+    Object.assign(nogo, { ready: true, frame: F, ko, buffer: BUF });
+    try { return f(); } finally { Object.assign(nogo, was); }
+  };
+  const BERTH = LL(0, 47), OFF = LL(0, 320), ON = LL(300, 600);
+  const offPile = (route) => { const t = [BERTH, ...route].map((p) => F.toEN(p)); let m = Infinity;
+    for (const p of ROW.points) for (let i = 1; i < t.length; i++) {
+      const a = t[i - 1], b = t[i], dx = b.e - a.e, dy = b.n - a.n, l2 = dx * dx + dy * dy;
+      const u = l2 > 0 ? Math.max(0, Math.min(1, ((p.e - a.e) * dx + (p.n - a.n) * dy) / l2)) : 0;
+      m = Math.min(m, Math.hypot(p.e - a.e - u * dx, p.n - a.n - u * dy)); }
+    return m; };
+  const goTo = (ko, std) => planned(ko, () => P.planNogoRoute(BERTH, OFF, std ? { standoffM: std, ko } : { ko }));
+  // (what a plan says: `std` and `buf` are the clearances it was laid at, the standoff and the keep-clear buffer)
+  const said = (r) => ({ inside: r.insideStandoff, unclear: r.unclear, legs: r.unclearLegs, m: r.unclearM, std: r.standoffM, buf: r.bufferM });
+
+  check("28h. ⚠ A GO-TO OUT OF A BERTH INSIDE THE BUFFER, IN A SET, THROUGH A ROW OF PILES: the route that ships passes "
+        + "under 1 m off a pile with a 3 m buffer set, and the plan SAYS so - inside the standoff, 1 leg, lacking the "
+        + "buffer. In calm water she is led round the row (3 m off every pile or more) and the plan says nothing; in a "
+        + "set off the pier alone, her own berth is not news",
+        () => {
+          const set = goTo(ROW, STD), calm = goTo(ROW, 0), alone = goTo(PIER, STD);
+          return !set.error && !calm.error && !alone.error && offPile(set.route) < 1
+              && same(said(set), { inside: true, unclear: 1, m: BUF, std: STD, buf: BUF })
+              && offPile(calm.route) >= BUF - 0.05 && same(said(calm), { inside: false, unclear: 0, m: null, std: BUF, buf: BUF })
+              && same(said(alone), { inside: false, unclear: 0, m: null, std: STD, buf: BUF });
+        },
+        () => { const set = goTo(ROW, STD), calm = goTo(ROW, 0), alone = goTo(PIER, STD);
+                return "in a set " + JSON.stringify(said(set)) + " " + offPile(set.route).toFixed(2) + " m off a pile | calm "
+                       + JSON.stringify(said(calm)) + " " + offPile(calm.route).toFixed(2) + " m | the pier alone " + JSON.stringify(said(alone)); });
+
+  check("28i. ... AND A PLAN'S TRANSIT LEGS THE SAME (routePlan): a transit out of that berth in a set counts the leg inside "
+        + "the standoff ONCE, says it is 1 leg on 1 of the plan's legs, lacking the buffer - with a second leg in open "
+        + "water after it, still 1; and the approach to a survey line the same. In calm water, and off the pier alone, "
+        + "nothing - out of that berth, into it from open water, or out and back in",
+        () => {
+          const t = (ko, wps, all, std) => said(planned(ko, () => P.routePlan(BERTH, wps, all, std)));
+          const one = { inside: 1, unclear: 1, legs: 1, m: BUF, std: STD, buf: BUF };
+          const none = (std) => ({ inside: 0, unclear: 0, legs: 0, m: null, std, buf: BUF });
+          return same(t(ROW, [OFF], true, STD), one) && same(t(ROW, [OFF, ON], true, STD), one) && same(t(ROW, [OFF, ON], false, STD), one)
+              && same(t(ROW, [OFF], true, BUF), none(BUF)) && same(t(PIER, [OFF, ON], true, STD), none(STD))
+              && same(said(planned(PIER, () => P.routePlan(OFF, [BERTH], true, STD))), none(STD))
+              && same(t(PIER, [OFF, BERTH], true, STD), none(STD));
+        },
+        () => { const t = (ko, wps, all, std) => JSON.stringify(said(planned(ko, () => P.routePlan(BERTH, wps, all, std))));
+                return "a transit " + t(ROW, [OFF], true, STD) + " | two legs " + t(ROW, [OFF, ON], true, STD) + " | an approach "
+                       + t(ROW, [OFF, ON], false, STD) + " | calm " + t(ROW, [OFF], true, BUF) + " | the pier alone " + t(PIER, [OFF, ON], true, STD)
+                       + " | into the berth " + JSON.stringify(said(planned(PIER, () => P.routePlan(OFF, [BERTH], true, STD))))
+                       + " | out and back in " + t(PIER, [OFF, BERTH], true, STD); });
+
+  // ── THE THREE OTHER THINGS A PLAN CAN SAY, each on a world where the router itself does it ─────────────────────────────
+  // ⚠ These worlds were found by trying many, and they pin what the router does today among a few piles. A change to the
+  //   search may lead her another way in one of them, and its check then fails with what the plan says now: find the case
+  //   again (a berth inside the buffer, piles within 30 m of her, and what each check's name asks) before reading it as a
+  //   fault in the count.
+  const withPiles = (piles) => ({ ...PIER, points: piles.map(([e, n]) => ({ e, n, r: 0, kind: "a pile" })) });
+  const offOf = (piles, pts) => { const t = pts.map((p) => F.toEN(p)); let m = Infinity;
+    for (const [e, n] of piles) for (let i = 1; i < t.length; i++) {
+      const a = t[i - 1], b = t[i], dx = b.e - a.e, dy = b.n - a.n, l2 = dx * dx + dy * dy;
+      const u = l2 > 0 ? Math.max(0, Math.min(1, ((e - a.e) * dx + (n - a.n) * dy) / l2)) : 0;
+      m = Math.min(m, Math.hypot(e - a.e - u * dx, n - a.n - u * dy)); }
+    return m; };
+
+  // A berth 2.9 m off the pier and three piles: in a set her way out passes 16.3 m off one of them, beyond her own water.
+  const J_PILES = [[34, 59], [-16, 87], [-68, 90]], J_BERTH = LL(-31, 48.9), J_GOAL = LL(52, 320);
+  const jGo = (std) => planned(withPiles(J_PILES), () => P.planNogoRoute(J_BERTH, J_GOAL, std ? { standoffM: std, ko: withPiles(J_PILES) } : { ko: withPiles(J_PILES) }));
+
+  check("28j. A GO-TO WHOSE ROUTE LACKS THE STANDOFF AND KEEPS THE BUFFER says that: out of a berth 2.9 m off the pier in a "
+        + "19.5 m standoff, past a pile nearer than the standoff and farther than the buffer - inside the standoff, 1 leg, "
+        + "and what it does not keep is THE STANDOFF. In calm water the same berth says nothing",
+        () => {
+          const set = jGo(STD), calm = jGo(0);
+          const off = set.error ? -1 : offOf(J_PILES, [J_BERTH, ...set.route]);
+          return !set.error && !calm.error && off > BUF && off < STD
+              && same(said(set), { inside: true, unclear: 1, m: STD, std: STD, buf: BUF })
+              && same(said(calm), { inside: false, unclear: 0, m: null, std: BUF, buf: BUF });
+        },
+        () => { const set = jGo(STD), calm = jGo(0);
+                return "in a set " + JSON.stringify(said(set)) + " " + (set.error || offOf(J_PILES, [J_BERTH, ...set.route]).toFixed(2) + " m off a pile")
+                       + " | calm " + JSON.stringify(said(calm)); });
+
+  // Two berths at one pier and four piles. Out of the east berth her way passes 2.3 m off a pile; into the west one,
+  // 13.1 m off another; and out of the west one the search finds a way only at the buffer.
+  const K_PILES = [[19, 62], [-29, 103], [-61, 71], [53, 54]], K_EAST = LL(48, 46.5), K_WEST = LL(-21, 46.5), K_OFF = LL(-41, 320);
+  const kPlan = (from, wps) => said(planned(withPiles(K_PILES), () => P.routePlan(from, wps, true, STD)));
+
+  check("28k. ⚠ A PLAN OF SEVERAL LEGS SAYS THE LEAST CLEARANCE NOT KEPT, AND COUNTS EACH LEG ONCE (routePlan): a leg out "
+        + "lacking the buffer and a leg in lacking the standoff make 2 legs inside the standoff, 2 of them the planner's "
+        + "own, and THE BUFFER is what is said - also where the leg lacking the standoff comes first; a leg lacking the "
+        + "standoff and a leg the search found only at the buffer make 2 inside, 1 of them the planner's own, lacking the "
+        + "standoff; and ONE plan leg whose route has two such legs (from a berth behind the row of piles to another 20 m "
+        + "along the pier: out through the row and in through it again) is 1 leg inside the standoff, on 1 plan leg, with "
+        + "2 legs of its route counted",
+        () => {
+          const k = (inside, unclear, legs, m) => ({ inside, unclear, legs, m, std: STD, buf: BUF });
+          return same(said(planned(ROW, () => P.routePlan(LL(-10, 47), [LL(10, 47)], true, STD))), k(1, 2, 1, BUF))
+              && same(kPlan(K_EAST, [K_OFF]), k(1, 1, 1, BUF)) && same(kPlan(K_OFF, [K_WEST]), k(1, 1, 1, STD))
+              && same(kPlan(K_EAST, [K_OFF, K_WEST]), k(2, 2, 2, BUF))
+              && same(kPlan(K_OFF, [K_WEST, K_OFF]), k(2, 1, 1, STD))
+              && same(kPlan(K_OFF, [K_WEST, K_OFF, K_EAST]), k(3, 2, 2, BUF));
+        },
+        () => "out " + JSON.stringify(kPlan(K_EAST, [K_OFF])) + " | in " + JSON.stringify(kPlan(K_OFF, [K_WEST])) + " | out and in "
+              + JSON.stringify(kPlan(K_EAST, [K_OFF, K_WEST])) + " | in and out again " + JSON.stringify(kPlan(K_OFF, [K_WEST, K_OFF]))
+              + " | ... and into the east berth " + JSON.stringify(kPlan(K_OFF, [K_WEST, K_OFF, K_EAST]))
+              + " | berth to berth behind the row " + JSON.stringify(said(planned(ROW, () => P.routePlan(LL(-10, 47), [LL(10, 47)], true, STD)))));
+
+  // A berth 2 m off the pier among five piles. The buffer's own gate patches her way out until its splice cap gives the
+  // route up, and the search's own ships, 2.72 m off a pile. Then the same berth in a basin whose only way out is 20 m
+  // wide: narrower than two standoffs, so in a set the search finds her way only at the buffer - and that way is the same.
+  const L_PILES = [[-26, 53.1], [-20.5, 66.3], [-18.6, 52.2], [-35.9, 77], [-45.2, 76.9]], L_BERTH = LL(-21.1, 48), L_GOAL = LL(163, 320);
+  const L_OPEN = withPiles(L_PILES);
+  const L_BASIN = { ...L_OPEN, polys: [...PIER.polys, landRect(-210, 30, 210, 40), landRect(-210, 30, -200, 160), landRect(200, 30, 210, 160),
+                                       landRect(-210, 150, 23, 160), landRect(43, 150, 210, 160)] };
+  const lGo = (ko, std) => planned(ko, () => P.planNogoRoute(L_BERTH, L_GOAL, std ? { standoffM: std, ko } : { ko }));
+  const lPlan = (ko, std) => said(planned(ko, () => P.routePlan(L_BERTH, [L_GOAL], true, std)));
+
+  check("28l. ⚠ WHERE THE STANDOFF IS NO MORE THAN THE BUFFER IT IS SAID TOO, AND A LEG IS INSIDE THE STANDOFF ONCE: the "
+        + "buffer's own gate gives her way out among five piles up, the route that ships passes under 3 m off one, and the "
+        + "plan says inside, 1 leg, lacking the buffer - a Go-To and a transit alike. In a basin whose only way out is "
+        + "narrower than two standoffs, in a set, the search finds that way only at the buffer AND the route that ships "
+        + "does not keep it: 1 leg inside the standoff, never 2",
+        () => {
+          const calm = lGo(L_OPEN, 0), set = lGo(L_BASIN, STD), bare = planned({ ...L_BASIN, points: [] }, () => P.routePlan(L_BERTH, [L_GOAL], true, STD));
+          const off = calm.error ? -1 : offOf(L_PILES, [L_BERTH, ...calm.route]);
+          return !calm.error && !set.error && off < BUF - 0.05 && off > 1
+              && same(said(calm), { inside: true, unclear: 1, m: BUF, std: BUF, buf: BUF })
+              && same(lPlan(L_OPEN, BUF), { inside: 1, unclear: 1, legs: 1, m: BUF, std: BUF, buf: BUF })
+              // (the basin alone: found only at the buffer, and its own route keeps it)
+              && same(said(bare), { inside: 1, unclear: 0, legs: 0, m: null, std: STD, buf: BUF })
+              && same(said(set), { inside: true, unclear: 1, m: BUF, std: STD, buf: BUF })
+              && same(lPlan(L_BASIN, STD), { inside: 1, unclear: 1, legs: 1, m: BUF, std: STD, buf: BUF });
+        },
+        () => { const calm = lGo(L_OPEN, 0);
+                return "calm " + JSON.stringify(said(calm)) + " " + (calm.error || offOf(L_PILES, [L_BERTH, ...calm.route]).toFixed(2) + " m off a pile")
+                       + " | a transit " + JSON.stringify(lPlan(L_OPEN, BUF)) + " | the basin alone "
+                       + JSON.stringify(said(planned({ ...L_BASIN, points: [] }, () => P.routePlan(L_BERTH, [L_GOAL], true, STD))))
+                       + " | the basin, a Go-To " + JSON.stringify(said(lGo(L_BASIN, STD))) + " | the basin, a transit " + JSON.stringify(lPlan(L_BASIN, STD)); });
 }
 
 console.log("");

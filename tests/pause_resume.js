@@ -808,7 +808,8 @@ function cmd(p, b) { sent.push({ p, speed: b && b.speed });
       route: wps.map((p) => ({ lat: p.lat, lon: p.lon })).concat(detour ? [{ lat: 43.085, lon: -70.70 }] : []),
       unroutable: ropts && ropts.svKo ? [[wps[0], wps[1]]] : [],
       ...(ropts && ropts.svKo ? { unroutableSv: [wps[1].sv] } : {}),
-      degraded: !nogo.ready, uncharted: pastNext ? pastNext() : null });
+      degraded: !nogo.ready, uncharted: pastNext ? pastNext() : null, ...(insideNext || {}) });
+    let insideNext = null;               // 1j3: what routePlan says of legs inside the standoff
     const guiConfirm = (title, msg, opts) => { asked = { title, msg, opts }; return Promise.resolve(answer); };
     // ⚠ RECORDS, DOES NOT SWALLOW (2026-09-22). doUpload now covers the water the plan will
     // use before it routes, the way every other commanded motion does. A stub that just
@@ -1109,6 +1110,36 @@ function cmd(p, b) { sent.push({ p, speed: b && b.speed });
           () => calls.length === 1 && banners.includes("Transits routed clear of keep-outs: 1 detour waypoint(s) added (incl. the approach to the survey).")
                 && !banners.some((b) => /ENC obstacles/.test(b)),
           () => "sent=" + calls.length + " banners: " + JSON.stringify(banners));
+    // 1j3 (2027-01-02, item 4 of the plan of 2027-01-01). LEGS INSIDE THE STANDOFF ARE SAID BY THEIR CAUSE. routePlan counts
+    // a leg whose own route does not pass the gate's law (`unclearLegs`, and `unclearM`, the clearance not kept) beside one
+    // the search found only at the buffer; the banner had one sentence for both, "no route at that clearance".
+    const insideSaid = [];
+    for (const o of [{ insideStandoff: 2, standoffM: 19.5, bufferM: 3 },
+                     { insideStandoff: 3, standoffM: 19.5, bufferM: 3, unclear: 3, unclearLegs: 2, unclearM: 3 },   // (3 route legs, on 2 plan legs)
+                     { insideStandoff: 1, standoffM: 19.5, bufferM: 3, unclear: 2, unclearLegs: 1, unclearM: 19.5 },
+                     { insideStandoff: 1, standoffM: 19.5, bufferM: 3, unclear: 1, unclearLegs: 1, unclearM: 3 },
+                     { insideStandoff: 1, standoffM: 3, bufferM: 3, unclear: 1, unclearLegs: 1, unclearM: 3 }]) {
+      insideNext = o;
+      await up(() => { nogo = { ready: true, busy: false, band: "enc_harbour" }; });
+      insideNext = null;
+      insideSaid.push({ sent: calls.length, banners: banners.slice() });
+    }
+    const UP0 = "Transits routed clear of keep-outs: 0 detour waypoint(s) added (incl. the approach to the survey). ⚠ ";
+    const UP1 = " m transit standoff (", UP2 = ") — expect the guard to slow or hold her there.";
+    check("1j3. an Upload's legs inside the standoff are said by their cause: found only at the buffer, 'no route at that "
+          + "clearance', as before; on how many of them the planner's own route does not keep it (plan legs); that alone where it is "
+          + "every one; and that it passes inside the buffer, with its size, where it does - also where the standoff is no "
+          + "more than the buffer - each sent, with one banner",
+          () => insideSaid.every((s) => s.sent === 1 && s.banners.length === 1)
+                && insideSaid[0].banners[0] === UP0 + "2 transit leg(s) run inside the 19.5" + UP1 + "no route at that clearance" + UP2
+                && insideSaid[1].banners[0] === UP0 + "3 transit leg(s) run inside the 19.5" + UP1 + "no route at that clearance; on 2 of them "
+                                                + "the planner's own route does not keep it, and passes inside your 3.0 m keep-clear buffer" + UP2
+                && insideSaid[2].banners[0] === UP0 + "1 transit leg(s) run inside the 19.5" + UP1 + "the planner's own route does not keep it" + UP2
+                && insideSaid[3].banners[0] === UP0 + "1 transit leg(s) run inside the 19.5" + UP1 + "the planner's own route does not keep it, "
+                                                + "and passes inside your 3.0 m keep-clear buffer" + UP2
+                && insideSaid[4].banners[0] === UP0 + "1 transit leg(s) run inside the 3.0" + UP1 + "the planner's own route does not keep it, "
+                                                + "and passes inside your 3.0 m keep-clear buffer" + UP2,
+          () => JSON.stringify(insideSaid));
     // 1q-1r. UPLOAD FROM A SURVEY (sequenced surveys phase 3a, 2026-10-02): the survey table's "Upload from here" hands
     // doUpload {fromSv}, and the plan sent is that survey's waypoints and everything after them. ⚠ A survey with NO
     // waypoints must be refused before the empty-plan branch: an empty slice there is "upload an empty plan", which

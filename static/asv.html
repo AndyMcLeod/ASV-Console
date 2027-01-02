@@ -22263,9 +22263,17 @@ async function doGoTo(target, how){
   newMission(missionAt, "Go-To");
   legStartsHere(0, r);                           // her first leg begins where she is (SimVcu.start), not at a waypoint
   const note = [openWaterNote(plan.openWater, fmtDist), channelNote(plan.channel, fmtDist), buoyageNote(plan.lane, plan.partial, plan.how), offshoreNote(plan.how), deepNote(plan.deep, fmtDist), mooredNote(plan), precautionNote(plan), flowNote(plan)].filter(Boolean).join(" \u00b7 ");   // this plan's lane, not the last plan's
+  // ⚠ HER LEGS INSIDE THE STANDOFF, AND WHY (2027-01-02): no route at that clearance, or the route that ships has legs
+  // the gate's law does not pass (`unclear`: passage.js planNogoRoute) - and then whether it is your buffer it does not
+  // keep. Said of a target held off too: the way to the point held off it is her route as much.
+  const inside = plan.insideStandoff ? " ⚠ inside the "+(+plan.standoffM).toFixed(1)+" m transit standoff ("
+    +(plan.unclear>0 ? "the planner's own route does not keep it on "+plan.unclear+" leg(s)"
+                       +(plan.unclearM<=plan.bufferM+0.05 ? ", and passes inside your "+(+plan.bufferM).toFixed(1)+" m keep-clear buffer" : "")
+                     : "no route at that clearance")
+    +") — expect the guard to slow or hold her there" : "";
   if(plan.heldOff) showBanner("Go-To: "+heldOffWhy(plan.heldOff)+" — holding "+fmtDist(plan.heldOff.m)
-    +" off it, at the nearest clear water"+(plan.routed?(", routed via "+plan.route.length+" waypoints"):"")+(note?" · "+note:"")+".");
-  else if(plan.routed || note || plan.insideStandoff) showBanner("Go-To: "+(plan.routed?("routed around nogo zone(s) via "+plan.route.length+" waypoints"):"direct")+(note?" \u00b7 "+note:"")+(plan.insideStandoff?" ⚠ inside the "+(+plan.standoffM).toFixed(1)+" m transit standoff (no route at that clearance) — expect the guard to slow or hold her there":"")+".");
+    +" off it, at the nearest clear water"+(plan.routed?(", routed via "+plan.route.length+" waypoints"):"")+(note?" · "+note:"")+inside+".");
+  else if(plan.routed || note || inside) showBanner("Go-To: "+(plan.routed?("routed around nogo zone(s) via "+plan.route.length+" waypoints"):"direct")+(note?" \u00b7 "+note:"")+inside+".");
   else if(plan.degraded) flashNote("Go-To: nogo not loaded — driving direct. Verify the path manually.");
   render();
   return true;
@@ -22844,9 +22852,17 @@ async function doRTH(opts){
   if(missionAt != null) newMission(missionAt, "RTH");
   legStartsHere(0, r);                           // see doGoTo
   const note = [openWaterNote(plan.openWater, fmtDist), channelNote(plan.channel, fmtDist), buoyageNote(plan.lane, plan.partial, plan.how), offshoreNote(plan.how), deepNote(plan.deep, fmtDist), mooredNote(plan), precautionNote(plan), flowNote(plan)].filter(Boolean).join(" \u00b7 ");   // this plan's lane, not the last plan's
+  // ⚠ HER LEGS INSIDE THE STANDOFF, AND WHY (2027-01-02): no route at that clearance, or the route that ships has legs
+  // the gate's law does not pass (`unclear`: passage.js planNogoRoute) - and then whether it is your buffer it does not
+  // keep. Said of a target held off too: the way to the point held off it is her route as much.
+  const inside = plan.insideStandoff ? " ⚠ inside the "+(+plan.standoffM).toFixed(1)+" m transit standoff ("
+    +(plan.unclear>0 ? "the planner's own route does not keep it on "+plan.unclear+" leg(s)"
+                       +(plan.unclearM<=plan.bufferM+0.05 ? ", and passes inside your "+(+plan.bufferM).toFixed(1)+" m keep-clear buffer" : "")
+                     : "no route at that clearance")
+    +") — expect the guard to slow or hold her there" : "";
   if(plan.heldOff) showBanner(why+"RTH: Home "+heldOffWhy(plan.heldOff)+" — holding "+fmtDist(plan.heldOff.m)
-    +" off it, at the nearest clear water"+(plan.routed?(", routed via "+plan.route.length+" waypoints"):"")+(note?" · "+note:"")+".");
-  else if(plan.routed || note || plan.insideStandoff) showBanner(why+"RTH: "+(plan.routed?("routed around nogo zone(s) via "+plan.route.length+" waypoints"):"direct")+(note?" \u00b7 "+note:"")+(plan.insideStandoff?" ⚠ inside the "+(+plan.standoffM).toFixed(1)+" m transit standoff (no route at that clearance) — expect the guard to slow or hold her there":"")+".");
+    +" off it, at the nearest clear water"+(plan.routed?(", routed via "+plan.route.length+" waypoints"):"")+(note?" · "+note:"")+inside+".");
+  else if(plan.routed || note || inside) showBanner(why+"RTH: "+(plan.routed?("routed around nogo zone(s) via "+plan.route.length+" waypoints"):"direct")+(note?" \u00b7 "+note:"")+inside+".");
   else if(plan.degraded) flashNote("RTH: nogo not loaded — driving direct. Verify the path manually.");
   render();
 }
@@ -26006,9 +26022,21 @@ async function doTransit(opts){
   // so it stood only on the Intent card; it leads the route's words now. And a detour is "clear of keep-outs", not "of ENC
   // obstacles": the route is laid round the vessels not under way too, which the note names. (tests/command_result.js 58-58b)
   const routed = added>0 ? "routed clear of keep-outs ("+added+" detour waypoint(s) added)" : "";
+  // ⚠ AND ITS LEGS INSIDE THE STANDOFF ARE SAID, as an upload's are (2027-01-02): routePlan counted them and no banner of
+  // a transit's said so. (`unclearLegs`: those whose route has a leg the gate's law does not pass - passage.js routePlan)
+  const inside = plan.insideStandoff
+    ? " ⚠ " + plan.insideStandoff + " transit leg(s) run inside the " + (+plan.standoffM).toFixed(1) + " m transit standoff ("
+         + (plan.unclearLegs > 0
+            ? (plan.unclearLegs < plan.insideStandoff ? "no route at that clearance; on " + plan.unclearLegs + " of them " : "")
+              + "the planner's own route does not keep it"
+              + (plan.unclearM <= plan.bufferM + 0.05 ? ", and passes inside your " + (+plan.bufferM).toFixed(1) + " m keep-clear buffer" : "")
+            : "no route at that clearance")
+         + ") — expect the guard to slow or hold her there."
+    : "";
   if(plan.heldOff) showBanner("Transit: the last point "+heldOffWhy(plan.heldOff)+" — holding "+fmtDist(plan.heldOff.m)
-    +" off it, at the nearest clear water"+(routed?", "+routed:"")+(note?" \u00b7 "+note:"")+".");
-  else if(added>0 || note) showBanner("Transit: "+(routed||"clear")+(note?" \u00b7 "+note:"")+".");
+    +" off it, at the nearest clear water"+(routed?", "+routed:"")+(note?" \u00b7 "+note:"")+"."+inside);
+  // ("direct", a Go-To's word for no detour: "clear" in front of legs inside the standoff would contradict them)
+  else if(added>0 || note || inside) showBanner("Transit: "+(routed||(inside?"direct":"clear"))+(note?" \u00b7 "+note:"")+"."+inside);
   setMode("pan"); render();
 }
 // nogo overlay: a red wash on the keep-out zones so they read at a glance
@@ -34763,7 +34791,14 @@ async function doUpload(opts){
   if(added > 0 || plan.insideStandoff)
     showBanner("Transits routed clear of keep-outs: "+added+" detour waypoint(s) added (incl. the approach to the survey)."
       + (plan.insideStandoff ? " ⚠ " + plan.insideStandoff + " transit leg(s) run inside the " + (+plan.standoffM).toFixed(1)
-         + " m transit standoff (no route at that clearance) — expect the guard to slow or hold her there." : ""));
+         + " m transit standoff ("
+         // (... on `unclearLegs` of them the route that ships has a leg the gate's law does not pass: passage.js routePlan)
+         + (plan.unclearLegs > 0
+            ? (plan.unclearLegs < plan.insideStandoff ? "no route at that clearance; on " + plan.unclearLegs + " of them " : "")
+              + "the planner's own route does not keep it"
+              + (plan.unclearM <= plan.bufferM + 0.05 ? ", and passes inside your " + (+plan.bufferM).toFixed(1) + " m keep-clear buffer" : "")
+            : "no route at that clearance")
+         + ") — expect the guard to slow or hold her there." : ""));
   // SAID, OR IT IS A SILENT INTERVENTION. The boat is about to be slowed at places the
   // operator did not ask for it, and a corner slowing does NOT answer is a plan defect they
   // can still do something about - move the waypoint, widen the spacing, lower the speed.
@@ -36504,7 +36539,7 @@ async function resumeHeldLeg(opts){
   // sits at `via.length`. The badge was raised with a hard-coded 0, so it came down the moment she passed the
   // FIRST detour waypoint - the furthest she gets from her planned track in the whole maneuver (2026-11-02,
   // review). Hoisted out of that block so the raise can read it.
-  let rejoinIdx = 0, inStd = false;
+  let rejoinIdx = 0, inStd = false, inUnclear = 0;   // (inUnclear: the way in's legs the gate's law does not pass)
   const wayClear = !!(nogo.ready && nogo.frame && koIn && from
                       && legClear(from, tail[0], nogo.frame, koIn, at ? std : (nogo.buffer || 0)));
   if(low && !heldLowGoes(g, auto, heldLowBlock(from, tail, null))) return render();
@@ -36533,13 +36568,20 @@ async function resumeHeldLeg(opts){
       // raise her - the speed 20.6 m is the turn radius OF. The route is not changed and is not refused: it is
       // the widest line that water has and it keeps the operator's buffer on every meter. What was missing was
       // the sentence, and the guard is what answers the rest - the same words the Go-To banner uses.
-      inStd = !!pin.insideStandoff;
+      inStd = !!pin.insideStandoff; inUnclear = pin.unclear || 0;
       // (... and what it was laid round that the chart does not hold - the vessels not under way, wayInMooredSay)
       inNote = (via.length ? "via " + via.length + " waypoint" + (via.length === 1 ? "" : "s") + " clear of her"
                            : "direct - the way in is clear")
              + wayInMooredSay(wayIn, from, tail[rejoinIdx], at ? std : (nogo.buffer || 0), via.length)
-             + (inStd ? ", but NOT at the " + fmtDist(std) + " the plan was laid at - there is no way in at that "
-                        + "clearance, so it keeps your " + fmtDist(nogo.buffer || 0) + " keep-clear buffer only; "
+             + (inStd ? ", but NOT at the " + fmtDist(std) + " the plan was laid at - "
+                        // (... or the route that ships has a leg the gate's law does not pass: `unclear`, passage.js
+                        //  planNogoRoute - and then it is not said to keep the buffer)
+                        + (pin.unclear > 0
+                           ? "the planner's own route does not keep it on " + pin.unclear + " leg(s)"
+                             + (pin.unclearM <= pin.bufferM + 0.05 ? ", and passes inside your " + fmtDist(pin.bufferM) + " keep-clear buffer" : "")
+                             + "; "
+                           : "there is no way in at that "
+                        + "clearance, so it keeps your " + fmtDist(nogo.buffer || 0) + " keep-clear buffer only; ")
                         + "expect the guard to slow or hold her there" : "");
     }
   }
@@ -36681,7 +36723,7 @@ async function resumeHeldLeg(opts){
               // whether the traffic check could be made at all - read back from the session log afterwards
               blind_traffic: !!(at && at.blindTraffic),
               // ... and whether the way in had to be found at the bare buffer (insideStandoff) - the same
-              inside_standoff: inStd});
+              inside_standoff: inStd, unclear_legs: inUnclear});
   } else if(low){
     if(sk.n) bankStrike(sk);
     sayCarriesOn(auto, "the " + name, "on from where she lay" + (inNote ? ", " + inNote : ""), left, {leg: beh, line: null, back_m: 0, struck_wpts: sk.n || 0});
@@ -36932,7 +36974,7 @@ async function resumeHeldRun(opts){
   let inNote = null;
   // Where the pick-up lands in the route this command uploads - the AVOIDING badge's lever. See resumeHeldLeg's
   // own `rejoinIdx`: `tail[0]` is the pick-up only until the way in's detour is unshifted in front of it.
-  let rejoinIdx = 0, inStd = false;
+  let rejoinIdx = 0, inStd = false, inUnclear = 0;   // (inUnclear: the way in's legs the gate's law does not pass)
   // backtrackClear's own test, against the model the way in is routed by - the charted one, or the
   // charted one plus the contacts when a chosen point brought them (koIn), and plus the vessels not under way where
   // nothing was handed (wayInKo, 2026-12-07). No model is not clear.
@@ -36999,15 +37041,22 @@ async function resumeHeldRun(opts){
       // true, minimum clearance flown 4.87 m on a maneuver the plan demanded 20.63 m for, pin.error/heldOff/
       // degraded all falsy. It is a DISCLOSURE and not a refusal: the fallback route is the widest line that
       // water has, it keeps the operator's buffer on every meter, and refusing would be the indefinite wait.
-      inStd = !!pin.insideStandoff;
+      inStd = !!pin.insideStandoff; inUnclear = pin.unclear || 0;
       inNote = "routed " + fmtDist(distTo(backFrom, firstWp)) + " back to the line"
              + (via.length ? " via " + via.length + " waypoint" + (via.length === 1 ? "" : "s")
                              + " clear of " + (g.kind || "the keep-out")
                            : " direct - the leg is clear")
              // (... and the vessels not under way it went round, or a stale read's NOT - wayInMooredSay, 2026-12-07)
              + wayInMooredSay(wayIn, backFrom, firstWp, at ? stdIn : nogo.buffer, via.length)
-             + (inStd ? ", but NOT at the " + fmtDist(stdIn) + " the plan was laid at - there is no way in at that "
-                        + "clearance, so it keeps your " + fmtDist(nogo.buffer || 0) + " keep-clear buffer only; "
+             + (inStd ? ", but NOT at the " + fmtDist(stdIn) + " the plan was laid at - "
+                        // (... or the route that ships has a leg the gate's law does not pass: `unclear`, passage.js
+                        //  planNogoRoute - and then it is not said to keep the buffer)
+                        + (pin.unclear > 0
+                           ? "the planner's own route does not keep it on " + pin.unclear + " leg(s)"
+                             + (pin.unclearM <= pin.bufferM + 0.05 ? ", and passes inside your " + fmtDist(pin.bufferM) + " keep-clear buffer" : "")
+                             + "; "
+                           : "there is no way in at that "
+                        + "clearance, so it keeps your " + fmtDist(nogo.buffer || 0) + " keep-clear buffer only; ")
                         + "expect the guard to slow or hold her there" : "");
     }
   }
@@ -37245,7 +37294,7 @@ async function resumeHeldRun(opts){
                 // whether the traffic check could be made at all - read back from the session log afterwards
                 blind_traffic: !!at.blindTraffic,
                 // ... and whether the way in had to be found at the bare buffer (insideStandoff) - the same
-                inside_standoff: inStd,
+                inside_standoff: inStd, unclear_legs: inUnclear,
                 // the walk past the line's end (2026-11-07): NEW fields, null for every other way round - the line it
                 // walked past the end of, what of it was left, where the way on first ran into it, and the line picked
                 // up on with the coverage left under the feature there

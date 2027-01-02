@@ -62,8 +62,8 @@ Within a group the order is the sure and the small before the large.
 
 State is one of: open, in hand, landed (with its commit), struck off (with why), or waits (with what for).
 
-Items 48 to 53 were added after the plan was written: 48 and 49 were found while item 2 was built, and 50 to 53
-while item 3 was. Each stands in its group, under a line that says so.
+Items 48 to 56 were added after the plan was written: 48 and 49 were found while item 2 was built, 50 to 53 while
+item 3 was, and 54 to 56 while item 4 was. Each stands in its group, under a line that says so.
 
 ### A. Critical: misled, unguarded, or planned through a keep-out
 
@@ -100,10 +100,32 @@ while item 3 was. Each stands in its group, under a line that says so.
    (`ad6242b`).
 4. **A fallback route is returned without its clearance being asked.** The belt left under finding 2 of the review of
    2026-11-29: `gateLegClear` returns its fallback as it is, and the leg is not counted in `insideStandoff`. Done is:
-   the fallback asked at the clearance it was asked for, and counted. State: open.
+   the fallback asked at the clearance it was asked for, and counted. Landed as: a fallback that ships is asked
+   under the gate's own law (`gateUnclear`), counted by the planners as a leg inside the standoff, and said by its
+   cause on the banners, a drawn transit's among them. Nothing is mended by it. What it found is items 54 to 56.
+   State: landed 2027-01-02.
 5. **A current value that is not a number is read as water.** Suspected on 2026-11-29 and never shown. The fill test
    in `currents.py` lets such a value through, and a fill written as a large positive number would be read as a
    current. Done is: shown on a check; then neither reaches her set. State: open.
+
+Added while item 4 was built. Item 54 is measured, so it comes next in the order, before item 5. Item 55 comes
+before item 6.
+
+54. **A way out of, or into, a berth inside the buffer can pass inside the buffer of something else.** The search
+    leads her out of such a berth by one straight leg, asked no nearer than 0.05 m all along it. In a set the
+    standoff's re-gate gives every such route up, so the search's own route ships. Measured from a berth 1 m off a
+    pier, with a row of piles 14 m out and a 3 m buffer: in calm water she is led round the row, and in a 19.5 m
+    standoff the route that ships passes 0.71 m off a pile. Of 6,000 made-up berths with one to three piles near,
+    49 routes out shipped inside the buffer in a set. Of 3,000 legs into such a berth, 30 did. Where the standoff is
+    no more than the buffer, the buffer's own gate gives some routes up at its splice cap among piles close about
+    a berth: 10 of 3,000, the one looked at 2.72 m off a pile. Since item 4 the plan says so and the banner
+    warns, and the guard is what holds her. Done is: the route that ships keeps the buffer wherever a route that
+    keeps it exists, or the command is refused with the reason; and a local track laid after the lane pass is
+    asked again. State: open.
+55. **A passage says nothing of a section that lies inside the standoff.** The planners count such a section, and
+    a Go-To, a return, a drawn transit and an Upload say it. A passage's sections are planned by the same planner,
+    and nothing on the Passage tab, the banner or the record reads that answer. Done is: traced; then a passage
+    says it where one of its sections is inside the standoff, and its record holds it. State: open.
 
 Added while item 3 was built. None has been shown failing on a chart that was read. They come before item 6 in the
 order.
@@ -217,6 +239,14 @@ Each is shown failing first, or struck off.
 32. **The planner is slow at a very large buffer**, which only a hull file can set. State: open.
 33. **From the two October reviews:** `currents.TIMEOUT` was left for the operator to call, a whole lock transit was
     never run live, and a few cosmetic findings of a lint run were left. State: open.
+
+Added while item 4 was built.
+
+56. **A Go-To to a berth may be held off on the far side of the pier.** A target inside the buffer is held off at
+    the nearest water with room to hold, measured straight. Seen in one made-up harbor: a Go-To to a berth 1 m off
+    a pier's north face, with a row of piles 14 m north of it, was held 21 m off, south of the pier. The banner
+    says the distance and not the side. Not examined. Done is: traced and shown on a check; then held off on the
+    side asked for, or the side said. State: open.
 
 ### G. Features, and calls that are the operator's
 

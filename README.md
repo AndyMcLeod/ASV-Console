@@ -6295,6 +6295,11 @@ manual 9.8.3).
    into or out of an endpoint inside the margin never runs through a keep-out: where
    the only way in at the standoff would, the route is found at the buffer and the
    plan says it runs inside the standoff.
+   Where the gate gives a lane up, the search's own route ships in its place, and its
+   legs are asked under the gate's law too (`gateUnclear`). A leg that does not keep the
+   clearance it was found at counts as inside the standoff. The banner of a Go-To, a
+   return, a drawn transit or an Upload then says on how many legs, and whether it
+   passes inside the buffer (`tests/gate_endpoint.js` 28-28l).
    And every shipped route is **flyable**: a splice seam can fold a reversal a few
    meters long — a turn no hull can make, which a vessel answers by orbiting the
    waypoint — so the producer prunes any such fold whose neighbors connect clear (a
