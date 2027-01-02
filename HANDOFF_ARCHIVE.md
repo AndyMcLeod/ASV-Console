@@ -51,8 +51,9 @@ first round, and the checks were made stricter until they did not.
 beside it. It asks for a way in with the search's time already spent, and the time the lead then has for itself ran out on a
 busy PC. Those three legs are asked with the clock standing still now. Nothing in the search changed.
 
-**Its state:** on branch `plan/outstanding-2027-01-01`; the commit and the hook's run are named in the entry that
-follows this one in time (a Markdown-only commit). Next is item 53 alone, a throw in the chart's drawing.
+**Its state:** commit `414f7fe` on branch `plan/outstanding-2027-01-01`, through the pre-commit hook: every suite in
+tests/ (242) passed, 61 min. Merged to master and pushed together with the Markdown-only commit that put this line here,
+at the operator's word for the plan. Next is item 53 alone, a throw in the chart's drawing.
 
 ## 2027-01-02 — ITEM 6 OF THE PLAN, THE DESIGN: A GUARD IN THE CONSOLE
 
