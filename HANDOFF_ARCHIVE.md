@@ -196,9 +196,10 @@ back as they were.
 - A corner that is two numbers, on the Earth, and wrong is not judged: nothing in one chart read says it is wrong
   (item 50 is the far-off case of it).
 
-**Its state:** on branch `plan/outstanding-2027-01-01`; the commit and the hook's run are named in the entry that
-follows this one in time (a Markdown-only commit). Next is item 4 of the plan, a fallback route returned without its
-clearance being asked.
+**Its state:** commit `ad6242b` on branch `plan/outstanding-2027-01-01`, through the pre-commit hook: 241 suites, none
+failing, 46 minutes, at the first run. Merged to master and pushed together with the Markdown-only commit that put
+this line here, at the operator's word for the plan. Next is item 4 of the plan, a fallback route returned without
+its clearance being asked.
 
 ## 2027-01-01 — ITEM 2 OF THE PLAN: A SUPERVISION STAND-DOWN ENDS WITH THE RUN IT HELD
 

@@ -96,7 +96,8 @@ while item 3 was. Each stands in its group, under a line that says so.
    the Nogo row, in the model's note, in the record and, for a damaged keep-out of a model in force, on one banner.
    A live page then showed the chart's drawing throwing on such a corner on every telemetry frame, so a chart read
    is made readable once where it enters the page and its chart worker. The cover is not a bound on where the lost
-   corner was, which is why the operator is told. What it left is items 50 to 53. State: landed 2027-01-02.
+   corner was, which is why the operator is told. What it left is items 50 to 53. State: landed 2027-01-02
+   (`ad6242b`).
 4. **A fallback route is returned without its clearance being asked.** The belt left under finding 2 of the review of
    2026-11-29: `gateLegClear` returns its fallback as it is, and the leg is not counted in `insideStandoff`. Done is:
    the fallback asked at the clearance it was asked for, and counted. State: open.

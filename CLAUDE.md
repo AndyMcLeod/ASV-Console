@@ -617,9 +617,9 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
   `tests/host_page.js` 7d-7g). **Not changed, and his to decide** (the plan's items 48 and 49): an order that is not
   a Start is taken while she is stood down, the page's low-fuel return included; and the stand-down's words say
   "press Continue" where the page's control reads Resume.
-- **2027-01-02: a chart corner that cannot be read is never clear water** (item 3 of the plan of 2027-01-01; merged to
-  master at the operator's word for that plan). The keep-out model made each shape from the chart's corners as they
-  came: the middle of an island with one corner that is not a number read as clear water with 50 m of room, and a
+- **2027-01-02: a chart corner that cannot be read is never clear water** (item 3 of the plan of 2027-01-01; `ad6242b`,
+  merged to master at the operator's word for that plan). The keep-out model made each shape from the chart's corners
+  as they came: the middle of an island with one corner that is not a number read as clear water with 50 m of room, and a
   corner written null became a corner at 0, 0. `static/js/keepouts.js` reads every corner first (`cornerReadable`,
   `readableFeatures`): a damaged shape is kept from the corners that read, each gap in a keep-out is covered by a
   keep-out circle on the two corners beside it (`GAP_KIND`, `keepHurt`), and the model counts what it met
