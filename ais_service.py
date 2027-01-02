@@ -502,6 +502,12 @@ class Registry:
 # --------------------------------------------------------------------------- #
 class Source(threading.Thread):
     name = "source"
+    # A THIRD CLOCK, BESIDE THE TWO BELOW: HOW LONG THIS SOURCE HAS BEEN HEARING. It starts at the first vessel report
+    # after a start, an error or a stall (_heard), and an error or a stall ends it (_err, stall_check). Whoever says "no
+    # vessel has been heard in this water for a quarter of an hour" must know that some source was hearing for all of
+    # it: a report missed while a feed was down or dry proves nothing about the water. Served as `listen_s` (health).
+    # None is "not hearing", and it is the class's own value, so a source that has heard nothing needs no line for it.
+    _live_since = None
 
     def __init__(self, reg):
         super().__init__(daemon=True)
@@ -529,6 +535,7 @@ class Source(threading.Thread):
     def _err(self, note):
         # an error is its own state (the card says "feed error"): not a connected feed that is merely dry
         self.status.update(state="error", note=str(note)[:NOTE_MAX_CHARS], updated=time.time(), stalled=False)
+        self._live_since = None          # it is not hearing: the next report starts that clock over
 
     def _report(self, mmsi, **fields):
         self.reg.update(mmsi, self.name, **fields)
@@ -537,8 +544,12 @@ class Source(threading.Thread):
 
     def _heard(self, now=None):
         """A vessel report arrived, traffic or heartbeat: the DATA clock is stamped, and a stall ends with its count, so
-        the next stall's reconnects start again at STALL_RETRY_S."""
-        self.status["last_report"] = time.time() if now is None else now
+        the next stall's reconnects start again at STALL_RETRY_S. The first one after a start, an error or a stall
+        begins the time this source has been hearing (`_live_since`)."""
+        now = time.time() if now is None else now
+        self.status["last_report"] = now
+        if self._live_since is None:
+            self._live_since = now
         if self.status.get("stalled") or self.status.get("stall_retries"):
             _say("[ais] %s: vessels arriving again (after %d reconnect(s))" % (self.name, self.status["stall_retries"]))
             self.status.update(stalled=False, stall_since=0, stall_retries=0, stall_wait_s=0)
@@ -577,6 +588,7 @@ class Source(threading.Thread):
         wait = self.stall_wait(tries)
         if not self.status.get("stalled"):
             self.status.update(stalled=True, stall_since=now)
+            self._live_since = None          # a dry feed is not hearing: the report that ends the stall starts it over
             _say("[ais] %s: connected, but no vessel report for %.0f s - reconnecting after %.0f s, each wait twice the "
                  "last up to %.0f s, while it lasts" % (self.name, q, wait, STALL_RETRY_MAX_S))
         self.status["stall_wait_s"] = wait
@@ -590,12 +602,23 @@ class Source(threading.Thread):
             return "reconnect"
         return "stalled"
 
+    def listen_s(self, now=None):
+        """Seconds this source has been hearing without a break: since the first vessel report after its start, its last
+        error or its last stall. None while it is not hearing - never heard, in error, or stalled. (A stall needs no
+        test of its own here: stall_check ends the clock as it begins, and the report that restarts it ends the stall.)"""
+        now = time.time() if now is None else now
+        if self._live_since is None or self.status.get("state") != "ok":
+            return None
+        return max(0.0, now - self._live_since)
+
     def health(self, now=None):
         """The status the service serves (/health, /vessels `sources`), with the data clock read NOW - `quiet_s` - so the
-        page needs no clock of its own (it may be on another machine)."""
+        page needs no clock of its own (it may be on another machine). `listen_s` is how long it has been hearing."""
         st = dict(self.status)
         q = self.quiet_s(now)
         st["quiet_s"] = None if q is None else round(q)
+        heard_for = self.listen_s(now)
+        st["listen_s"] = None if heard_for is None else round(heard_for)
         hb = self.status.get("heartbeat")
         if hb:                                   # the heartbeat's own clock, read now as the feed's is
             hb = dict(hb)

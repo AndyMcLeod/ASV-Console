@@ -989,6 +989,8 @@ check("8. the row template provides the marker and name spans the patch writes t
     "      aisPaintHead = () => {}, setCellText = (n, t) => { if (n.textContent !== t) n.textContent = t; },",
     "      AIS_COL = { unknown: '#999' }, cpaCell = () => '–', tcpaCell = () => '–', aisTypeLabel = () => 'cargo',",
     "      cpaText = () => '', setTip = (tr, t) => { tr.title = t; };",
+    // her own water is heard here: the words for when it is not are tests/ais_stall.js 11h
+    "const aisUnheard = () => null, aisHereSay = () => '';",
     "const aisListUpdate = (live) => __list(live);",
     grab("renderAisTable"),
     "return { render: (vs, polledAt, now, unplaced) => { aisVessels = vs; aisPolledAt = polledAt; __now = now;",

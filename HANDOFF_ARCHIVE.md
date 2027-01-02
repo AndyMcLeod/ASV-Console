@@ -18,6 +18,124 @@ Four spans, after the handoffs written since:
 
 <!-- new handoffs go here, the newest first -->
 
+## 2027-01-01 — ITEM 1 OF THE PLAN: HER OWN WATER NOT HEARD IS SAID, ON THE CARD, ON THE GUARD'S BAR AND IN THE RECORD
+
+Item 1 of `docs/outstanding-plan-2027-01-01.md`, under the operator's word for that plan: "generate a plan to address all
+these issues one at a time with commit, merge push. Go for critical first. Then iterate."
+
+**The fault.** Open Waters hears only where one of its receivers is. Until 1 January it also relayed AISHub's list, and
+Portsmouth Harbor, Delaware Bay and Lake Erie had vessels from that list alone. Checked on 2027-01-01 the list was gone:
+Boston Harbor 25 vessels, and those three none. The heartbeat box (the corrective plan of 2026-12-21, item 3) exists so
+that a live feed over an empty sea does not read silent. It does the same for a live feed over water no receiver hears:
+the card is empty, the feed reads heard, the guard's AIS model is fresh and empty, and the ladder reads clear. Nothing
+said so.
+
+**What can be known.** No reading can tell water that no receiver hears from a clear sea. So the console answers what
+can be measured, and the page says it as that: whether any vessel has reported within 10 nm of her in the last 15
+minutes, while some source was hearing for all of that time. His word of 2026-12-21 stands over it: "Also consider that
+there are no contacts within the selected range and this could appear like a fault." The radius is the console's own and
+never the selected range, so an empty range alone still raises nothing (`tests/ais_stall.js` 9 is unchanged and passes),
+and the words never call it a fault: "a clear sea, or water no receiver hears".
+
+**Built.**
+
+- `ais_service.py`: a third clock on every source, how long it has been hearing (`Source._live_since`, `listen_s`,
+  served as `listen_s` by `/health` and `/vessels`). The first vessel report after a start, an error or a stall begins
+  it; an error (`_err`) or a stall (`stall_check`) ends it. A report from the heartbeat box counts: the clock says the
+  feed is alive and no more.
+- `asv_console.py`: `_ais_heard_here(lat, lon, vessels, sources)`, and `ais_traffic` puts its answer in the area of
+  every AIS answer as `heard`: `km`, `window_s`, `age_s`, `listen_s`, `unheard`. It is read from everything the service
+  holds for the box asked, before the card's range filters it and before the test contacts are added. `unheard` is False
+  when a position inside the radius is no older than the window, True when none is and a source has been hearing for the
+  whole window, and None otherwise. Nothing is kept between answers: other callers ask with other centers (a passage
+  reads the traffic along its route), so a clock kept by the console would have measured the wrong water.
+- `static/asv.html`: `aisUnheard` (only from a poll a live source answered, only on a plain True), `trafficSilent`'s
+  third reason "unheard" after the feed's own two, `trafficHereBar`, `trafficHereNotice`, `trafficHereSay`, and
+  `aisHereSay` at the end of the AIS card's status line in both of its branches. The records `client:guard_level`
+  (`traffic`) and `client:ais_model` (`silent`) carry "unheard", and each `targets` record carries `area.heard`.
+- `static/playback.html`: `fmtGuardLevel` writes "traffic not heard here (a clear sea, or water no receiver hears)".
+
+**What the operator sees.** On the AIS card: `none heard within 10 nm in 15 min: a clear sea, or water no receiver
+hears`. During a run, on the ALERTS card, the amber bar: `TRAFFIC NOT HEARD HERE — openwaters is live, but no vessel has
+reported within 10 nm of her in 15 min · a clear sea, or water no receiver hears: the guard cannot tell which, so keep
+the lookout for other vessels yourself`. One banner when the bar first goes up, with how far off the nearest vessel held
+is. A note, `TRAFFIC HEARD HERE AGAIN`, when a vessel reports within 10 nm. **At Portsmouth, Lewes and on Lake Erie this
+bar will stand during every run from now on, until a receiver of his own is fitted**: that is the state of the public
+feed there, and it is what the guard had been reading as clear.
+
+**Decisions taken for him, each one line to change.**
+
+1. The radius is 10 nm (`AIS_HEARD_KM`): twice the range the card opens at, and inside what one shore receiver hears.
+2. The time is 15 minutes (`AIS_UNHEARD_S`), the quarter hour his silent-feed notice uses, and longer than a moored
+   vessel's reports are apart. A value of 0 turns the whole thing off.
+3. The bar stands for the whole of every run in such water. If that proves a nuisance where the water is heard and
+   merely quiet, the smaller thing is the card's line and the one banner without the bar: `trafficSilent` would stop
+   returning "unheard", and `trafficHereSay` would be asked from the poll.
+4. ONE banner for as long as her water stays unheard, not one a run (`trafficHereTold`): a survey of fifty sorties in
+   such water is told once. It is raised at once, since the quarter hour is already in the fact. "Not known" takes the
+   bar down and does not end the spell; only a vessel heard there does.
+5. For the first 15 minutes after the console starts, and after a feed has failed or gone dry, nothing is said either
+   way: no source has been hearing for the whole window yet.
+6. A receiver of his own that is connected and hears nothing does not silence it. A dead antenna and a clear sea read
+   the same, and the words say so.
+7. Nothing is commanded, and no rung of the guard reads it, as with a silent feed ("notify only").
+
+**Proven by mutation**, 58 seeded faults, one at a time in a sidecar copy of the tree, each caught by a named check
+(`tests/ais_heard.py` for the service and the console, `tests/ais_stall.js` 11-11i for the pages).
+
+- The service, 8: a report never starting the clock (1, 1b-1f), every report starting it over (1), an error not ending
+  it (1b), a stall not ending it (1c), a source in error still hearing (1b), `health()` not serving it (1, 1e), the clock
+  counted from the first connection (1, 1b, 1c, 1e), `health()` serving the time since the last report instead (1).
+- The console's answer, 18: the window's edge either way (2c, 2d), silence claimed on a short hearing or on none (2c,
+  2h, 3d), no radius at all, a square, a radius a tenth larger (2e), the oldest position deciding (2f), an unreadable
+  age passed over and a vessel with no position counted (2g), a stalled source or one in error counted (2h, 2i), a
+  `listen_s` of true taken as a number (2h), the shortest-hearing source taken (2i), no cap at the collect radius and no
+  off switch (2j), "not known" answered as heard (2c, 2h, 3d), the age left out (2b and five more).
+- The console serving it, 5: no block (3-3d), measured from what the card shows (3, 3c), at sea only (3b), a block with
+  the service down (3d), a test contact counted (3c).
+- The page, 26, and the playback page, 1: the bar never reading it; said while the feed is silent; "not known" or an
+  empty range read as unheard (the second also fails 6, 8 and 9); a poll no live source answered; the banner every time
+  the bar goes up, never, or left standing; the bar not in the history; the note on "not known", never, on every frame,
+  or without a live source's answer; the spell ended by the run or by "not known"; the bar with no run or on a tab not
+  in charge; the fact timed as the feed's silence is; the episode never asked, keeping the feed's words, commanding a
+  hold, or forgetting its bar; the card's line missing in either branch; the nearest vessel left out or invented; the
+  playback row reading it as a silent feed.
+
+Two of the 58 first ended in a crash and not in a named check, so they were not counted until run again: the suite's
+first check read a key that the fault had removed (it reads it with a default now), and one seeded fault did not parse.
+
+**Seen on a real page against the real feed**, a scratch copy of the program on a spare port with the window cut to two
+minutes, at Lewes: the feed held three vessels, the nearest 92 nm off; after two minutes of hearing the card said `none
+heard within 10 nm in 2 min: a clear sea, or water no receiver hears`; an armed hold stood the bar and raised the one
+banner; the session record held `client:guard_level` with `traffic: "unheard"`, `client:ais_model` with `silent:
+"unheard"`, and `targets` with `area.heard`. The scratch console was then stopped and its folder left in the scratchpad.
+
+**Found on the way.** `tests/ais_sources.py` 4h2 makes a `Source` without its constructor, so the new clock's start
+value is the class's own (`_live_since = None`) and that suite is unchanged. `listen_s` asks the status one thing, its
+state: a test for the stall there could never change an answer, because `stall_check` ends the clock as the stall begins
+and the report that restarts it ends the stall.
+
+**The documents.** Operations manual 6.5.2: the sentences about the other network's relayed list are out, a sixth kind of
+empty card, and what a run says; the list of bars in 11.1.7; two rows in 16.5. Technical manual:
+"Her own water not heard" under the stalled feed, the file list, a note and a line for `tests/ais_heard.py`, and
+`tests/ais_stall.js`'s note. `README.md`, `README_SIM.md` (the `targets` record), and the hook's advice for both suites.
+Three of the five manuals did not change and are as they were.
+
+**Not done, and not known.**
+
+- Whether Open Waters publishes where its receivers are was not looked for. The measure needs no such list and works
+  for any source.
+- The AIS contact is still not set (`AIS_CONTACT`): Open Waters says it refuses a client that names none from 1 February
+  2027. It is the operator's to set (the plan's section 7).
+- The page shows nothing while the answer is "not known". A line for it on the card would be one more sentence; it
+  was left out because it would stand for the first quarter hour of every session.
+- The scratch check used a two-minute window. The shipped 15 minutes is held by the suites and was not waited for on
+  a page.
+
+**Its state:** on branch `plan/outstanding-2027-01-01`; the commit and the hook's run are named in the entry that
+follows this one in time (a Markdown-only commit). Next is item 2 of the plan, the supervision stand-down that outlives
+a Stop and a Reset.
+
 ## 2027-01-01 — THE OUTSTANDING ITEMS, REVIEWED AND PUT IN ORDER: A PLAN OF 47 ITEMS, THE CRITICAL FIRST
 
 The operator: "is there any outstanding items for this application?" Shown the list, he said: "Review your response and

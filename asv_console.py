@@ -461,6 +461,17 @@ AIS_COLLECT_RADIUS_KM = 150.0
 # filter lets through, and need far less: its horizon is 45 s, and a contact closing at 30 kn covers under
 # 700 m in that.
 AIS_SHOW_RADIUS_KM = 5 * 1852 / 1000.0          # 5 nm = 9.26 km
+# IS HER OWN WATER HEARD? (2027-01-01.) A feed of volunteer receivers hears only where a receiver is. With the
+# heartbeat below, water no receiver hears reads as a live feed over an empty sea: the card is empty, the feed is heard
+# and the guard reads clear. Checked that day on the public feed: Boston Harbor 25 vessels, and Portsmouth Harbor,
+# Delaware Bay and Lake Erie none at all. No reading can tell such water from a clear sea, so what is known is said
+# (_ais_heard_here): whether any vessel has reported within AIS_HEARD_KM of her in the last AIS_UNHEARD_S, while some
+# source was hearing for all of that time. Said and recorded, and nothing is commanded on it.
+# The radius is not the card's range, which the operator sets to what he wants to look at: it is twice the range the
+# card opens at, and well inside what one shore receiver hears. The time is the quarter hour the silent feed's notice
+# already uses, and longer than a moored vessel's own reports are apart. AIS_UNHEARD_S = 0 turns it off.
+AIS_HEARD_KM = 10 * 1852 / 1000.0               # 10 nm = 18.52 km
+AIS_UNHEARD_S = 900.0
 # THE HEARTBEAT (the corrective plan of 2026-12-21, item 3). Andy: "The 15 minute suggestion is fine. Also consider that
 # there are no contacts within the selected range and this could appear like a fault." The service's subscription also
 # covers a box of busy water near the operating area, so a feed that has stopped can be told from a sea with nothing in
@@ -20707,6 +20718,59 @@ def register_target_sensor(name, fn):
     _TARGET_SENSORS[str(name)] = fn
 
 
+def _ais_heard_here(lat, lon, vessels, sources):
+    """Whether the feeds hear the water round (lat, lon): the `heard` block of an AIS answer's area, or None where the
+    question is turned off (AIS_UNHEARD_S of 0).
+
+    `vessels` is everything the service holds for the box asked, and `sources` its own health for each feed. The block:
+
+        km         the radius looked in: AIS_HEARD_KM, or the collect radius where that is smaller
+        window_s   AIS_UNHEARD_S
+        age_s      the age of the newest position within `km`, or None where the service holds no vessel there
+        listen_s   the longest any feed that is hearing now has been hearing without a break, or None where none is
+        unheard    False: a vessel has reported within `km` inside the window, so her water is heard.
+                   True: none has, and a feed was hearing for the whole window. A clear sea, or water no receiver
+                   hears: this cannot tell which, and neither can anything else here.
+                   None: not known - no feed is hearing, or none has been for the whole window yet.
+
+    ⚠ SILENCE IS CLAIMED ONLY ON WHAT IS KNOWN. A vessel whose age cannot be read counts as just heard. A feed that
+    does not say how long it has been hearing (an older service, another make of one) counts as not hearing: the
+    answer is then None, and nothing is said. A feed in error or stalled says no `listen_s` (ais_service.Source)."""
+    if not AIS_UNHEARD_S > 0:
+        return None
+    km = min(AIS_HEARD_KM, AIS_COLLECT_RADIUS_KM)
+    newest = None
+    for v in vessels if isinstance(vessels, list) else ():
+        try:
+            if _haversine_km(lat, lon, float(v["lat"]), float(v["lon"])) > km:
+                continue
+        except (KeyError, TypeError, ValueError):
+            continue                          # no usable position: she is nowhere, so she proves nothing of this water
+        age = v.get("age")
+        if isinstance(age, bool) or not isinstance(age, (int, float)) or not math.isfinite(age):
+            age = 0.0
+        age = max(0.0, float(age))
+        if newest is None or age < newest:
+            newest = age
+    listen = None
+    for s in (sources or {}).values() if isinstance(sources, dict) else ():
+        if not isinstance(s, dict) or s.get("state") != "ok" or s.get("stalled"):
+            continue
+        t = s.get("listen_s")
+        if isinstance(t, bool) or not isinstance(t, (int, float)) or not math.isfinite(t):
+            continue
+        if listen is None or t > listen:
+            listen = float(t)
+    if newest is not None and newest <= AIS_UNHEARD_S:
+        unheard = False
+    elif listen is not None and listen >= AIS_UNHEARD_S:
+        unheard = True
+    else:
+        unheard = None
+    return {"km": round(km, 3), "window_s": AIS_UNHEARD_S, "age_s": None if newest is None else round(newest),
+            "listen_s": None if listen is None else round(listen), "unheard": unheard}
+
+
 def ais_traffic(lat, lon, held=(), floor_km=0.0):
     """⚠ THE ONE ANSWER TO "WHAT TRAFFIC IS ROUND (lat, lon)": the /api/ais handler serves it and the session record
     logs it, so the two cannot disagree - the radius, the lake, and the test contacts with the service up or DOWN.
@@ -20750,6 +20814,11 @@ def ais_traffic(lat, lon, held=(), floor_km=0.0):
         # On a lake there is no filter: the area IS the lake and every contact stands.
         vs = data.get("vessels") or []
         area["collected"] = len(vs)
+        # ... and whether her own water is heard at all, from everything collected and before any filter (and before
+        # the test contacts, which no feed heard)
+        heard = _ais_heard_here(lat, lon, vs, data.get("sources"))
+        if heard is not None:
+            area["heard"] = heard
         if area.get("mode") == "sea" and show_km > 0:
             kept = []
             beyond = []                       # the held contacts collected beyond the range (above)

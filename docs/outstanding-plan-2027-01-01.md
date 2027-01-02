@@ -69,10 +69,13 @@ State is one of: open, in hand, landed (with its commit), struck off (with why),
    that list. Checked on 2027-01-01 through a scratch copy of the service, 80 s a box and no heartbeat box: Boston
    Harbor 25 vessels, ten of them under a minute old; Portsmouth Harbor, Delaware Bay and Lake Erie none at all. With
    the heartbeat box the console runs beside her own, such water reads as a live feed over an empty sea: the card is
-   empty, the feed reads heard, and the guard reads clear. Done is: the service keeps a clock for the operating area
-   itself; the card says when no vessel has been heard there though the feed is alive; a run says it on the guard's
-   bar and once on a banner; the record carries it. Recommendation taken: said and recorded, and nothing commanded, as
-   a silent feed is. The cure is a receiver of the operator's own (section 6). State: open.
+   empty, the feed reads heard, and the guard reads clear. Built: the service serves how long each source has been
+   hearing, and the console answers in every AIS area whether any vessel has reported within 10 nm of her in the last
+   15 minutes while a source was hearing for all of that time. Where none has, the AIS card's status line says so, a
+   run stands the amber bar as TRAFFIC NOT HEARD HERE with one banner for as long as her water stays unheard, a note
+   says when a vessel is heard there again, and the record carries it. Said and recorded, and nothing commanded, as a
+   silent feed is. The two numbers, the standing bar and the one banner are the operator's to change, and the
+   handoff's entry says where. The cure is a receiver of the operator's own (section 6). State: landed 2027-01-01.
 2. **A supervision stand-down outlives a Stop and a Reset.** `Engine._clear_supervisor_hold` is called by Start
    alone, so the frame carries `supervisor_held` after the run it stood down is gone, and the page puts SUPERVISION
    LOST back over whatever else is said. Done is: the latch ends with the run it stood down, while a paused run that

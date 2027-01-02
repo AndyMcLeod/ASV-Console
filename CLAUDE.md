@@ -597,6 +597,18 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
   plan's section 7). **Checked that day: Open Waters no longer relays AISHub's list.** Portsmouth Harbor, Delaware Bay
   and Lake Erie show no vessel where Boston Harbor shows 25, and with the heartbeat box such water reads as a clear
   sea. That is the plan's item 1.
+- **2027-01-01: her own water not heard is said** (item 1 of the plan of 2027-01-01; merged to master at the operator's
+  word for that plan). A feed of shore receivers hears only where a receiver is, and with the heartbeat such water read
+  as a live feed over a clear sea, the guard reading clear. The service serves how long each source has been hearing
+  (`Source.listen_s`), and every AIS answer's area carries `heard` (`_ais_heard_here`): whether any vessel has reported
+  within 10 nm of her in 15 minutes while a source was hearing for all of it (`AIS_HEARD_KM`, `AIS_UNHEARD_S`; 0 turns
+  it off). Where none has: a line at the end of the AIS card's status, the amber bar as **TRAFFIC NOT HEARD HERE**
+  during a run, ONE banner for as long as her water stays unheard, a note when a vessel is heard there again, and the
+  record (`aisUnheard`, `trafficSilent`'s "unheard", `trafficHereSay`). Notify only. **The radius is the console's own,
+  never the card's range: an empty range alone still raises nothing.** Portsmouth Harbor, Delaware Bay and Lake Erie
+  read this way since Open Waters stopped relaying AISHub's list; the cure is a receiver of his own (`--ais-nmea`).
+  **A suite that lifts `trafficSay` or `renderAisTable` into a world of its own names `aisUnheard` and `aisHereSay`
+  there** (`tests/ais_heard.py`, `tests/ais_stall.js` 11-11i).
 - **For the next review** (the 2026-11-29 review suspected these but never showed one failing): a NaN current value
   read as water; a keep-out shape with a non-number corner taken as clear water rather than refused; two consoles
   sharing `charts/` deleting each other's files; two chart tabs editing the survey areas, the last save winning. And

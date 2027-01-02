@@ -1883,14 +1883,14 @@ Sources (any combination, comma-separated — all merge):
   receivers and open government feeds, read over its real-time WebSocket (a bundled stdlib
   WebSocket client — no pip) with **no key**. `--source auto` uses it, over the operating area.
   Each position is aged from the time its report was transmitted, not from when it was heard.
-  **It covers the water one of its receivers hears.** Measured on 2026-12-28: the Gulf of Maine
-  box held 219 vessels three seconds after connecting, and 213 s over New York Harbor and the
-  Gulf of Maine together were never silent longer than 2.2 s. Portsmouth Harbor, Delaware Bay and
-  Lake Erie were covered only by a list it relays from AISHub. Relayed positions arrived 28 to
-  348 s old in that run, so a vessel under way in such water reads *not placed*. Open Waters says
-  it carries that list until 1 January 2027 and does not say what follows; past that date, expect
-  no public traffic in water none of its receivers hears, where a receiver of your own (**nmea**,
-  below) is the source. **Its credit is shown wherever
+  **It covers the water one of its receivers hears, and no other.** Measured on 2026-12-28: the
+  Gulf of Maine box held 219 vessels three seconds after connecting, and 213 s over New York
+  Harbor and the Gulf of Maine together were never silent longer than 2.2 s. Portsmouth Harbor,
+  Delaware Bay and Lake Erie were covered then only by a list it relayed from AISHub, which it
+  said it would carry until 1 January 2027. Checked on that day, the list was gone: Boston Harbor
+  25 vessels, and those three no vessel at all. Water none of its receivers hears now shows no
+  public traffic, the console says so (*Her own water not heard*, below), and a receiver of your
+  own (**nmea**, below) is the source there. **Its credit is shown wherever
   its traffic is**, as its terms ask: written out whole at the foot of the AIS card, in the
   chart's lower right corner while contacts are on the chart or held for the guard, and under
   the playback page's Targets list. Its terms allow free use that is not commercial and say none
@@ -1995,6 +1995,19 @@ one, `--ais-heartbeat=W,S,E,N` a box of your own, and `off` none. Its reports ke
 its vessels are counted and never kept, so neither the card nor the guard holds one. An empty card says when the
 feed and its heartbeat were last heard. The list is chosen for traffic and not measured on this feed: where one
 proves quiet, name another.
+
+**Her own water not heard** (2027-01-01). A feed of shore receivers hears only where a receiver is, and the
+heartbeat that keeps it from reading silent is busy water somewhere else. Water that no receiver hears therefore
+read as a live feed over an empty sea, with the guard reading clear. No reading can tell such water from a clear
+sea, so the console says what can be measured: whether any vessel has reported within 10 nm of her in the last 15
+minutes, while a feed was hearing for all of that time (`_ais_heard_here`, the `heard` block of every AIS answer's
+area; the service serves how long each source has been hearing as `listen_s`). When none has, the AIS card's
+status line ends *none heard within 10 nm in 15 min: a clear sea, or water no receiver hears*, a run stands the
+amber bar as **TRAFFIC NOT HEARD HERE**, and one banner says it, once for as long as her water stays unheard. A
+vessel heard there again is said in a note. The record carries it (`guard_level.traffic`, `ais_model.silent`, and
+each `targets` record's `area`). Nothing is commanded on it. The radius is the console's own and never the card's
+range, so an empty range alone still raises nothing. `AIS_HEARD_KM` and `AIS_UNHEARD_S` in `asv_console.py` are
+the two numbers, and a window of 0 turns it off (`tests/ais_heard.py`, `tests/ais_stall.js` 11-11i).
 
 ## Using it
 

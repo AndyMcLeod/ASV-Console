@@ -81,7 +81,8 @@ function grab(name) {
 function decl(re) { const m = H.match(re); if (!m) throw new Error("test setup: declaration " + re + " not found"); return m[0]; }
 
 const FNS = ["logClient", "recNum", "nogoInkN", "nogoModelSig", "logNogoModel", "chartInkSig", "chartInkRecord",
-             "logAisModel", "trafficSilent", "logGuardLevel", "logWakeTick", "logModelTick", "lineRowsForLog", "updateNogoUI", "logGuardChange"];
+             "logAisModel", "trafficSilent", "aisUnheard", "aisHeard", "logGuardLevel", "logWakeTick", "logModelTick", "lineRowsForLog",
+             "updateNogoUI", "logGuardChange"];
 const DECLS = [/^let lastNogoLogged = null;/m, /^let lastGuardLogged = "";/m, /^let modelLogged = [^\n]*;/m,
                /^let aisHeadLogged = [^\n]*;/m, /^let guardLevelLogged = [^\n]*;/m, /^let logQuietWas = [^\n]*;/m,
                /^const GUARD_LEVEL_MIN_MS = [^\n]*;/m, /^const AIS_MODEL_MOVE_MS = [^\n]*;/m];
@@ -128,6 +129,7 @@ function world(o = {}) {
     let clearance = { m: null };
     let aisKoNote = null, aisKoStale = false, aisKoBlind = false, aisTorn = false, aisPolledAt = 0, aisVessels = [];
     let aisState = "ok"; const aisGuardWanted = () => true;
+    let aisArea = null;             // the AIS answer's area: none here, so her water is never said to be unheard
     let grant = null, S = { run: "idle" };
     let lastActivity = "boot";
     ${DECLS.map(decl).join("\n")}

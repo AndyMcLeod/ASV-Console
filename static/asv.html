@@ -552,7 +552,8 @@
      recorder's bar is: nothing else on the page says that shore, depth and other vessels are not being watched. */
   .guardoff{font-family:var(--mono);font-size:10px;color:#fff;background:var(--bad);border-radius:3px;padding:4px 10px;
     text-align:center;display:none;}
-  /* TRAFFIC NOT WATCHED: a run in progress and the AIS feed the guard watches silent. Amber: the chart is still guarded. */
+  /* TRAFFIC NOT WATCHED: a run in progress and the AIS feed the guard watches silent - or live, with no vessel heard in
+     her own water (TRAFFIC NOT HEARD HERE). Amber: the chart is still guarded. */
   .trafficbar{font-family:var(--mono);font-size:10px;color:#160d02;background:var(--warn);border-radius:3px;
     padding:4px 10px;text-align:center;display:none;}
   /* THIS PC (2026-12-13), while she is armed: NOT KEPT AWAKE - Windows refused the console's keep-awake request, or the
@@ -1411,7 +1412,8 @@
           <button class="ctl small" id="gb_drop" style="display:none" title="Leave her station-keeping and forget the unflown remainder. As DROP THE GRANT it stops her and ends the launch grant.&#10;More: Operations manual 11.1 Run parameters">LEAVE IT HOLDING</button>
         </div>
       </div>
-      <!-- TRAFFIC NOT WATCHED: up while a run is in progress and the AIS feed the guard watches is silent - trafficSay -->
+      <!-- TRAFFIC NOT WATCHED: up while a run is in progress and the AIS feed the guard watches is silent, or is live
+           and hears no vessel in her own water (TRAFFIC NOT HEARD HERE) - trafficSay -->
       <div class="trafficbar" id="trafficBar"></div>
       <!-- GUARD OFF (2026-12-13): up while a run is in progress and the clearance guard is not assessing her - guardOffSay.
            A bar of its own beside the guard's, not a rung of it: that bar is drawn by the ladder, which does not run
@@ -12367,12 +12369,33 @@ function logNogoModel(){
  * aisState "empty", a clear sea, and nothing here. The service's heartbeat box (busy water near the operating area,
  * ais_service.py AisstreamSource._sort) keeps a live feed over an empty operating area from reading "stalled" at all.
  * A service that does not answer at all is aisKoBlind's, with its own banner.
+ * ⚠ AND A THIRD FACT, "unheard" (2027-01-01): THE FEED IS LIVE, AND HER OWN WATER MAY NOT BE HEARD. A feed of volunteer
+ * receivers hears only where a receiver is, and the heartbeat that keeps it from reading "stalled" is busy water
+ * somewhere else. Checked that day: Boston Harbor 25 vessels, and Portsmouth Harbor, Delaware Bay and Lake Erie none,
+ * each reading as a live feed over an empty sea. No reading can tell water no receiver hears from a clear sea, so the
+ * console answers what is known (asv_console.py _ais_heard_here, the answer's `area.heard`): no vessel has reported
+ * within `km` of her inside `window_s`, while a feed was hearing for all of it. That radius is the console's own and
+ * never the card's range, so an empty range alone is still nothing here. Said and recorded like the other two, and no
+ * rung may act on it either.
  */
 function trafficSilent(){
   if(!aisGuardWanted()) return null;
-  return aisState === "stalled" ? "silent" : aisState === "error" ? "error" : null;
+  return aisState === "stalled" ? "silent" : aisState === "error" ? "error" : aisUnheard() ? "unheard" : null;
+}
+/** The console's `heard` block when her own water is not heard (above): only from a poll a live feed answered, and only
+ *  on its plain `true`. "Not known" - no feed hearing for the whole window yet, or an older service - is null. */
+function aisUnheard(){
+  const h = aisArea && aisArea.heard;
+  return (aisHeard() && h && h.unheard === true) ? h : null;
+}
+/** The AIS card's words for it, at the end of its status line. "" when her water is heard, or when that is not known. */
+function aisHereSay(h){
+  if(!h) return "";
+  return "none heard within " + nmRound(h.km) + " nm in " + fmtDur(h.window_s)
+    + ": a clear sea, or water no receiver hears";
 }
 const TRAFFIC_PREFIX = "TRAFFIC NOT WATCHED";
+const TRAFFIC_HERE_PREFIX = "TRAFFIC NOT HEARD HERE";
 let trafficSaid = "", trafficUp = false;
 // ⚠ AFTER 15 MIN OF IT, THE OPERATOR IS TOLD (the corrective plan of 2026-12-21, item 3). Andy: "The 15 minute suggestion
 // is fine." And for the action: "notify only". One banner when TRAFFIC NOT WATCHED has stood TRAFFIC_NOTIFY_MS without a
@@ -12394,16 +12417,61 @@ function trafficNotice(why, feed, ms, src){
     + "The guard is watching the chart, and only the vessels last heard. Nothing has been commanded: keep the lookout "
     + "for other vessels yourself.";
 }
+// ⚠ HER OWN WATER NOT HEARD HAS ITS OWN WORDS AND ITS OWN BANNER (2027-01-01; trafficSilent's "unheard"). The same bar,
+// because it is the same thing to the operator: the guard's traffic cannot be relied on. ONE banner for as long as her
+// water stays unheard, however many runs are made in it: the quarter hour is already in the fact, so it is not waited
+// for a second time, and a survey of fifty sorties in such water is told once and not fifty times. The bar stands for
+// every one of them. A note when a vessel is heard there again. Nothing is commanded.
+const TRAFFIC_HERE_BANNER = "⚠ TRAFFIC NOT HEARD HERE — ";
+let trafficHereUp = false, trafficHereTold = false;
+/** The bar's words for it. No running time, as the other two reasons have none: the window is the console's own. */
+function trafficHereBar(h, feed){
+  return TRAFFIC_HERE_PREFIX + " — " + feed + " is live, but no vessel has reported within " + nmRound(h.km)
+    + " nm of her in " + fmtDur(h.window_s) + " · a clear sea, or water no receiver hears: the guard cannot tell which, "
+    + "so keep the lookout for other vessels yourself";
+}
+/** The banner's words: the same fact, and how far off the nearest vessel the service holds is, where the console gives
+ *  one (`nearest_km`, at sea). That vessel may lie inside the radius on a position older than the window. */
+function trafficHereNotice(h, feed, area){
+  const near = area && area.nearest_km;
+  return TRAFFIC_HERE_BANNER + feed + " is live, but no vessel has reported within " + nmRound(h.km)
+    + " nm of her in the last " + fmtDur(h.window_s)
+    + (near != null ? "; the nearest vessel it holds is " + nmRound(near) + " nm off" : "")
+    + ". That is a clear sea, or water that no receiver hears, and the guard cannot tell which. Nothing has been "
+    + "commanded: keep the lookout for other vessels yourself.";
+}
+/** Its episode, asked by trafficSay on every frame with `here` - the console's block while a run stands on unheard water,
+ *  else null - and the bar's words. In the history each time the bar goes up for it. */
+function trafficHereSay(here, feed, text){
+  const h = aisArea && aisArea.heard;
+  if(here && !trafficHereUp){
+    recordAction("banner", text);
+    if(!trafficHereTold){ trafficHereTold = true; showBanner(trafficHereNotice(here, feed, aisArea)); }
+  } else if(!here && trafficHereUp){
+    takeDownBanner(/^⚠ TRAFFIC NOT HEARD HERE /);
+  }
+  // heard again: only on the console's plain word for it from a live feed, never on "not known" or on the run's end
+  if(trafficHereTold && aisHeard() && h && h.unheard === false){
+    trafficHereTold = false;
+    flashNote("TRAFFIC HEARD HERE AGAIN — " + feed + ": a vessel has reported within " + nmRound(h.km) + " nm of her.");
+  }
+  trafficHereUp = !!here;
+}
 /** The standing bar for it, while a run is in progress, on the tab in charge. Not beside GUARD OFF, which says it already.
  *  Its words hold no running time (the AIS card has that), so the mirrored card is not rewritten on every poll. After
- *  TRAFFIC_NOTIFY_MS of it, the notice (above), once; and when the feed is heard again, a note saying so. */
+ *  TRAFFIC_NOTIFY_MS of it, the notice (above), once; and when the feed is heard again, a note saying so.
+ *  `why` is the feed's own silence, this bar's first two reasons; `here` is the third, with an episode of its own
+ *  (trafficHereSay). One fact stands at a time, and the feed's comes first. */
 function trafficSay(){
   try{
     const c = clearance || {}, run = !!(S && (S.run === "running" || S.run === "paused"));
     const live = !!(c.koFrame && c.m != null && nogo.ready);      // logGuardLevel's `live`
-    const why = run && live && supervising() ? trafficSilent() : null;
+    const fact = run && live && supervising() ? trafficSilent() : null;
+    const why = fact === "unheard" ? null : fact;
+    const here = fact === "unheard" ? aisUnheard() : null;
     const feed = aisSrcName || "the AIS feed";
-    const text = !why ? "" : TRAFFIC_PREFIX + " — " + (why === "silent" ? feed + " is connected but is sending no vessel reports"
+    const text = here ? trafficHereBar(here, feed)
+      : !why ? "" : TRAFFIC_PREFIX + " — " + (why === "silent" ? feed + " is connected but is sending no vessel reports"
                                                                         : feed + " is failing")
       + " · the guard is watching the chart, and only the vessels last heard: keep the lookout for other vessels yourself";
     const el = $("#trafficBar");
@@ -12425,6 +12493,7 @@ function trafficSay(){
                                + fmtDur((now - trafficSince) / 1000) + " without.");
     }
     trafficUp = !!why;
+    trafficHereSay(here, feed, text);          // after the feed's own episode has closed: its note, then this banner
   }catch(e){ console.error("[asv] the TRAFFIC NOT WATCHED bar failed:", e); }
 }
 
@@ -26458,6 +26527,8 @@ function renderAisTable(){
     // ... and that the feed itself is live (aisFeedHeard, 2026-12-21): an empty range is a clear sea, not a fault
     stDot="#e8a13f"; stMain="connected" + held;
     stNote=[srcLbl, inner, aisState==="empty" ? aisFeedHeard(aisSrc) : ""].filter(Boolean).join(" · ");
+    // ... unless her own water is not heard (aisUnheard, 2027-01-01): then the line's last words say so
+    stNote=[stNote, aisHereSay(aisUnheard())].filter(Boolean).join(" · ");
   }
   // ⚠ THE HEADLINE COUNTS THE ROWS THE OPERATOR CAN SEE, by what they are: in range, dimmed not reporting (out of range
   // there is no row, so no count). A count the operator cannot reconcile with the rows reads as a fault in the feed.
@@ -26466,7 +26537,8 @@ function renderAisTable(){
   else { stDot="#3fbf6b";
          stMain=`${nIn} vessel${nIn!=1?"s":""} in ${aisAreaLabel()}` + held
            + (aisKoUnplaced.length ? " · " + aisKoUnplaced.length + " modeled under way NOT PLACED" : "");
-         stNote=[srcLbl, nearest?("nearest "+nearest):""].filter(Boolean).join(" · "); }
+         // (a range set wider than the console's radius can show vessels while none is heard near her: said here too)
+         stNote=[srcLbl, nearest?("nearest "+nearest):"", aisHereSay(aisUnheard())].filter(Boolean).join(" · "); }
   // PATCHED IN PLACE, NOT REBUILT. This used to assign el.innerHTML every poll, so every
   // 8 s the entire body was destroyed and re-created. The list SCROLLS (max-height:46vh),
   // so that reset the scroll position while you were reading it, dropped any text selection
@@ -37807,7 +37879,7 @@ function onState(s){
   updateMissionCard();                           // the common per-behavior Mission readout
   renderRoc();                                   // ROC · HOME card (from s.roc)
   if(typeof guardOffSay === "function") guardOffSay();   // GUARD OFF: a run, and the guard not assessing her (2026-12-13)
-  if(typeof trafficSay === "function") trafficSay();     // TRAFFIC NOT WATCHED: a run, and the guard's AIS feed silent
+  if(typeof trafficSay === "function") trafficSay();     // TRAFFIC NOT WATCHED: a run, and the guard's AIS feed silent or her water unheard
   // ⚠ OUTSIDE THE RUNNING BLOCK ABOVE, BECAUSE A STOOD-DOWN BOAT IS PAUSED. Everything in that block is gated on
   // a running boat, which is precisely what the stand-down has just stopped her being - the alert would have been
   // raised by the frame that never came.

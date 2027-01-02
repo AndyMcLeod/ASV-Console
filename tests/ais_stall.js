@@ -23,6 +23,11 @@
 //      range and this could appear like a fault."): the poll reads "empty", no alert, no bar and no notice however long
 //      it lasts; and the card says the feed and its heartbeat were heard (aisFeedHeard);
 //  10. the reconnects' wait as the service serves it (stall_wait_s, doubling to 15 min) in the card's note and the alert.
+//  11. HER OWN WATER NOT HEARD (2027-01-01): the feed is live, and the console answers that no vessel has reported within
+//      10 nm of her in 15 min (tests/ais_heard.py). The same bar in words of its own, and ONE banner for as long as her
+//      water stays unheard, however many runs; "not known" says nothing and ends nothing; a vessel heard there again is
+//      said in a note; the feed's own silence comes first; the record carries it; the card's status line says it; the
+//      playback page's row names it. It commands nothing.
 //   PROVEN BY MUTATION (8-10) on a sidecar copy, 16 of 16 caught: the notice never raised -> 8, 8b, 8c; at 14 min -> 8;
 //   on every frame -> 8; the clock never started over -> 8, 8c; not lifted -> 8, 8b; 'watched again' with the feed not
 //   heard -> 8b, or never -> 8; the heartbeat not named -> 8; a failing feed called silent -> 8b; an empty range read as
@@ -86,8 +91,9 @@ function mkWorld() {
     "let aisCredits = []; const aisCreditLines = () => [], aisCreditPaint = () => {};",   // the credit lines: tests/ais_credit.js
     grabIn(UNITS, "fmtDur"),
     grabDecl("AIS_STALL_BANNER"), grab("aisStallNote"), grab("aisStallSay"), grab("pollAIS"), grab("aisHeard"),
+    grab("aisUnheard"),
     "return { poll: pollAIS, state: () => aisState, stall: () => aisStall, vessels: () => aisVessels,",
-    "         note: () => aisStallNote(aisStall), heard: () => aisHeard() };",
+    "         note: () => aisStallNote(aisStall), heard: () => aisHeard(), unheard: () => aisUnheard() };",
   ].join("\n");
   // eslint-disable-next-line no-new-func
   // the banner slot as the page has it: one line, shown or not - showBanner fills it, takeDownBanner hides it
@@ -216,7 +222,12 @@ const wet = { state: "ok", stalled: false, quiet_s: 1, stall_retries: 0, note: "
       let S = null, clearance = null, aisState = "ok", aisSrcName = "aisstream", aisVessels = [], aisPolledAt = 0;
       let aisSrc = { state: "ok", stalled: false, quiet_s: 1, heartbeat: { name: "Boston Harbor", quiet_s: 1 } };
       let aisKoStale = false, aisKoBlind = false, aisTorn = false, aisKoNote = "0 AIS contacts modeled";
+      let aisArea = null;
       ${/^const TRAFFIC_PREFIX = [^\n]*/m.exec(H)[0]} ${/^let trafficSaid = [^\n]*/m.exec(H)[0]}
+      ${/^const TRAFFIC_HERE_PREFIX = [^\n]*/m.exec(H)[0]} ${/^const TRAFFIC_HERE_BANNER = [^\n]*/m.exec(H)[0]}
+      ${/^let trafficHereUp = [^\n]*/m.exec(H)[0]}
+      ${/^export (const M_PER_NM = [^;]*;)/m.exec(UNITS)[1]}
+      ${["nmFromKm", "nmField", "nmRound"].map((n) => grabIn(UNITS, n)).join("\n")}
       ${/^const TRAFFIC_NOTIFY_MS = [^\n]*/m.exec(H)[0]} ${/^const TRAFFIC_NOTIFY_BANNER = [^\n]*/m.exec(H)[0]}
       ${/^let trafficSince = [^\n]*/m.exec(H)[0]}
       ${/^let aisHeadLogged = [^\n]*/m.exec(H)[0]}
@@ -225,8 +236,10 @@ const wet = { state: "ok", stalled: false, quiet_s: 1, stall_retries: 0, note: "
       ${/^const AIS_MODEL_MOVE_MS = [^\n]*/m.exec(H)[0]}
       ${grabIn(UNITS, "fmtDur")}
       ${["aisGuardWanted", "trafficSilent", "trafficNotice", "trafficSay", "alertCardTidy", "logGuardLevel", "logAisModel",
-         "showBanner", "takeDownBanner", "aisHeard"].map(grab).join("\n")}
+         "showBanner", "takeDownBanner", "aisHeard", "aisUnheard", "aisHereSay", "trafficHereBar", "trafficHereNotice",
+         "trafficHereSay"].map(grab).join("\n")}
       g.setSrc = (v) => { aisSrc = v; }; g.notifyMs = TRAFFIC_NOTIFY_MS;
+      g.setArea = (v) => { aisArea = v; }; g.cardSay = () => aisHereSay(aisUnheard());
       return (run, st, live = true, armed = true) => { S = { run, armed, estop: false }; aisState = st;
         clearance = live ? { m: 400, koFrame: { fromEN: () => null }, level: "clear", why: "nothing within 45 s on the route ahead" } : { m: null };
         g.now += 3000; trafficSay(); logGuardLevel(); logAisModel(); return trafficSilent(); };`)(
@@ -234,6 +247,8 @@ const wet = { state: "ok", stalled: false, quiet_s: 1, stall_retries: 0, note: "
     g.at = (...a) => { const fact = world(...a); return { fact, text: $("#trafficBar").t, shown: $("#trafficBar").style.display, none: $("#alertNone").style.display }; };
     g.banner = () => ($("#encbanner").style.display === "block" ? $("#encbanner").t : "");
     g.banners = () => g.hist.filter((h) => h[0] === "banner" && h[1].indexOf("⚠ TRAFFIC NOT WATCHED FOR ") === 0).map((h) => h[1]);
+    g.hereBanners = () => g.hist.filter((h) => h[0] === "banner" && h[1].indexOf("⚠ TRAFFIC NOT HEARD HERE — ") === 0).map((h) => h[1]);
+    g.bars = () => g.hist.filter((h) => h[0] === "banner" && h[1].indexOf("TRAFFIC NOT HEARD HERE — ") === 0).map((h) => h[1]);
     return g;
   };
   const G = mkTraffic();
@@ -368,6 +383,174 @@ const wet = { state: "ok", stalled: false, quiet_s: 1, stall_retries: 0, note: "
         () => JSON.stringify(notes10) === JSON.stringify(["no vessel report for 1 h · reconnecting after 15 min (5 so far)",
                                                           "no vessel report for 2 min · reconnecting with a growing wait"]),
         () => JSON.stringify(notes10));
+
+  // ── 11. HER OWN WATER NOT HEARD. The feed is live - its heartbeat, 80 km off, keeps it from reading stalled - and the
+  // console's answer says that no vessel has reported within 10 nm of her in 15 min (asv_console.py _ais_heard_here,
+  // tests/ais_heard.py). Nothing can tell that from a clear sea, so it is said as what it is, and commands nothing.
+  const block = (unheard, more = {}) => Object.assign({ km: 18.52, window_s: 900, age_s: null, listen_s: 5000, unheard }, more);
+  const seaArea = (unheard, more = {}) => Object.assign({ mode: "sea", show_km: 9.26, collected: 25, shown: 0, nearest_km: 81.9,
+                                                          heard: block(unheard) }, more);
+  const HERE_BAR = "TRAFFIC NOT HEARD HERE — aisstream is live, but no vessel has reported within 10 nm of her in 15 min · "
+    + "a clear sea, or water no receiver hears: the guard cannot tell which, so keep the lookout for other vessels yourself";
+  const HERE_BANNER = "⚠ TRAFFIC NOT HEARD HERE — aisstream is live, but no vessel has reported within 10 nm of her in the "
+    + "last 15 min; the nearest vessel it holds is 44 nm off. That is a clear sea, or water that no receiver hears, and "
+    + "the guard cannot tell which. Nothing has been commanded: keep the lookout for other vessels yourself.";
+  const U = mkTraffic();
+  const before = U.at("running", "empty");                       // no block yet: an empty range on a live feed, as in 9
+  U.setArea(seaArea(null)); const unknown = U.at("running", "empty");
+  U.setArea(seaArea(false)); const heardHere = U.at("running", "empty");
+  U.setArea(seaArea(true));
+  const up11 = U.at("running", "empty"), w11 = U.writes, slot11 = U.banner();
+  const still11 = U.at("running", "empty"), w11b = U.writes;
+  const shownToo = U.at("running", "ok");                        // vessels on the card beyond the radius: said all the same
+  check("11. A RUN ON WATER THAT IS NOT HEARD: the bar stands on the ALERTS card in exact words, written once and in the "
+        + "history once, and ONE banner says it at once in exact words with the nearest vessel held - the quarter hour is "
+        + "already in the fact; with vessels on the card beyond the radius it stands too. No block, 'not known' and "
+        + "'heard' raise nothing",
+        () => before.text === "" && unknown.text === "" && unknown.fact === null && heardHere.text === "" && heardHere.fact === null
+              && up11.fact === "unheard" && up11.text === HERE_BAR && up11.shown === "block" && up11.none === "none"
+              && still11.text === HERE_BAR && w11b === w11 && shownToo.text === HERE_BAR
+              && slot11 === HERE_BANNER && U.bars().length === 1 && U.hereBanners().length === 1
+              && U.banners().length === 0 && !U.errs.length,
+        () => JSON.stringify({ before, unknown, heardHere, up11, slot11, bars: U.bars().length, here: U.hereBanners().length, errs: U.errs }));
+  const paused11 = U.at("paused", "empty"), noRun11 = U.at("idle", "empty"), slotIdle = U.banner();
+  const again11 = U.at("running", "empty"), afterSecond = { bars: U.bars().length, banners: U.hereBanners().length, slot: U.banner() };
+  const noModel11 = U.at("running", "empty", false), unarmed11 = U.at("running", "empty", true, false);
+  U.sup = false; const other11 = U.at("running", "empty"); U.sup = true;
+  check("11b. paused, it stands; with no run it goes and its banner with it; THE NEXT RUN IN THE SAME UNHEARD WATER STANDS "
+        + "THE BAR AGAIN - in the history again - AND RAISES NO SECOND BANNER; with no model (GUARD OFF says it), disarmed, "
+        + "or on a tab not in charge, nothing",
+        () => paused11.text === HERE_BAR && noRun11.text === "" && slotIdle === ""
+              && again11.text === HERE_BAR && afterSecond.bars === 2 && afterSecond.banners === 1 && afterSecond.slot === ""
+              && noModel11.text === "" && unarmed11.text === "" && unarmed11.fact === null
+              && other11.text === "" && other11.fact === "unheard",
+        () => JSON.stringify({ paused11, noRun11, slotIdle, again11, afterSecond, noModel11, unarmed11, other11 }));
+  const K = mkTraffic();
+  K.setArea(seaArea(true)); K.at("running", "empty");
+  K.setArea(seaArea(null)); const gap = K.at("running", "empty"), gapNotes = K.notes.length;
+  K.setArea(seaArea(true)); K.at("running", "empty");
+  const afterGap = { banners: K.hereBanners().length, bars: K.bars().length, notes: K.notes.length };
+  K.setArea(seaArea(false, { nearest_km: 3.2 })); const heardAgain = K.at("running", "empty");
+  const notesHeard = K.notes.slice(), slotHeard = K.banner();
+  K.at("running", "empty");                                       // heard still: the note is not said twice
+  const notesOnce = K.notes.length;
+  K.setArea(seaArea(true)); K.at("running", "empty");
+  const second = { banners: K.hereBanners().length, slot: K.banner() };
+  check("11c. 'NOT KNOWN' TAKES THE BAR DOWN AND ENDS NOTHING: no note, and when it is not heard again there is no second "
+        + "banner. A VESSEL HEARD THERE AGAIN lifts the bar and says so in a note, once; after that her water going "
+        + "unheard is a new spell, with its own banner",
+        () => gap.text === "" && gap.fact === null && gapNotes === 0
+              && afterGap.banners === 1 && afterGap.bars === 2 && afterGap.notes === 0
+              && heardAgain.text === "" && slotHeard === ""
+              && JSON.stringify(notesHeard) === JSON.stringify(["TRAFFIC HEARD HERE AGAIN — aisstream: a vessel has reported "
+                 + "within 10 nm of her."])
+              && notesOnce === 1 && second.banners === 2 && second.slot === HERE_BANNER && !K.errs.length,
+        () => JSON.stringify({ gap, gapNotes, afterGap, heardAgain, notesHeard, notesOnce, second, errs: K.errs }));
+  const Q = mkTraffic();
+  Q.setArea(seaArea(true)); Q.at("running", "empty"); Q.at("idle", "empty");          // told, and the run over
+  Q.setArea(seaArea(false)); Q.at("idle", "empty");
+  const idleNote = Q.notes.slice();
+  const L = mkTraffic();
+  L.setArea(Object.assign(seaArea(true), { mode: "lake", name: "Lake Erie", nearest_km: undefined }));
+  L.at("running", "ok");
+  const lakeBanner = L.banner();
+  const FE = mkTraffic();
+  FE.setArea(seaArea(true)); FE.at("running", "empty");                               // told
+  FE.setArea(seaArea(false));                        // a vessel reported there, and then every source failed
+  const failingBar = FE.at("running", "error"), failingNotes = FE.notes.length;
+  FE.at("running", "ok");
+  const liveNotes = FE.notes.slice();
+  check("11d. the note that her water is heard again is said with no run in progress too (it closes what the banner "
+        + "opened); it waits for a live feed's answer - while the feed is failing the bar says that, and the note is "
+        + "not said until the feed is live; and where the console gives no nearest vessel - a lake - the banner says "
+        + "no more than it knows",
+        () => JSON.stringify(idleNote) === JSON.stringify(["TRAFFIC HEARD HERE AGAIN — aisstream: a vessel has reported "
+                 + "within 10 nm of her."])
+              && failingBar.fact === "error" && failingBar.text.indexOf("TRAFFIC NOT WATCHED — ") === 0 && failingNotes === 0
+              && JSON.stringify(liveNotes) === JSON.stringify(idleNote)
+              && lakeBanner === HERE_BANNER.replace("; the nearest vessel it holds is 44 nm off", ""),
+        () => JSON.stringify({ idleNote, failingBar, failingNotes, liveNotes, lakeBanner }));
+  const FS = mkTraffic();
+  FS.setSrc({ state: "ok", stalled: true, quiet_s: 70, heartbeat: { name: "Boston Harbor", quiet_s: 70 } });
+  FS.setArea(seaArea(true));                                       // the block of the last answer before the feed went dry
+  const silentFirst = FS.at("running", "stalled");
+  FS.now += 15 * MIN; FS.at("running", "stalled");
+  const silentNotice = FS.banner().indexOf("⚠ TRAFFIC NOT WATCHED FOR 15 MIN — ") === 0;
+  FS.setSrc({ state: "ok", stalled: false, quiet_s: 1, heartbeat: { name: "Boston Harbor", quiet_s: 1 } });
+  const thenHere = FS.at("running", "empty");
+  const turn = { notes: FS.notes.slice(), slot: FS.banner(), feedBanners: FS.banners().length, hereBanners: FS.hereBanners().length };
+  const backSilent = FS.at("running", "stalled"), slotSilent = FS.banner();
+  check("11e. THE FEED'S OWN SILENCE COMES FIRST: stalled, the bar says the feed is silent whatever the last answer said of "
+        + "her water. When the feed is heard again over unheard water, its notice is lifted with its note and this banner "
+        + "goes up; and if the feed goes dry again the bar is the feed's and this banner comes down",
+        () => silentFirst.fact === "silent" && silentFirst.text.indexOf("TRAFFIC NOT WATCHED — ") === 0 && silentNotice
+              && thenHere.fact === "unheard" && thenHere.text === HERE_BAR && turn.slot === HERE_BANNER
+              && turn.feedBanners === 1 && turn.hereBanners === 1
+              && JSON.stringify(turn.notes) === JSON.stringify(["TRAFFIC WATCHED AGAIN — aisstream: vessel reports arriving, "
+                 + "after 15 min without."])
+              && backSilent.fact === "silent" && backSilent.text.indexOf("TRAFFIC NOT WATCHED — ") === 0 && slotSilent === ""
+              && !FS.errs.length,
+        () => JSON.stringify({ silentFirst, silentNotice, thenHere, turn, backSilent, slotSilent, errs: FS.errs }));
+  const RC = mkTraffic();
+  RC.setArea(seaArea(false)); RC.at("running", "ok");
+  RC.setArea(seaArea(true)); RC.at("running", "empty"); RC.at("running", "empty");
+  RC.setArea(seaArea(false)); RC.at("running", "ok");
+  const rungs11 = RC.posts.filter((p) => p[0] === "guard_level").map((p) => [p[1].level, p[1].traffic]);
+  const models11 = RC.posts.filter((p) => p[0] === "ais_model").map((p) => [p[1].stale, p[1].silent]);
+  const hereFns = ["trafficHereSay", "trafficHereBar", "trafficHereNotice", "aisUnheard", "aisHereSay"].map(grab).join("\n");
+  check("11f. THE RECORD: the rung stays the ladder's own and carries 'unheard', posted as it begins and as it ends, not "
+        + "between; the AIS model's record the same. AND IT IS NOTIFY ONLY: none of its functions sends, posts or commands",
+        () => JSON.stringify(rungs11) === '[["clear",null],["clear","unheard"],["clear",null]]'
+              && JSON.stringify(models11) === '[[false,null],[false,"unheard"],[false,null]]'
+              && !/\b(cmd|sendSpeed|sendCmd|doHold|doRTH|doGoTo|holdHere|fetch|post)\s*\(/.test(hereFns),
+        () => JSON.stringify({ rungs11, models11 }));
+  // the poll hands the console's block to the page whole, and only a poll a live feed answered may say it
+  const PU = mkWorld();
+  const liveSrc = { state: "ok", stalled: false, quiet_s: 2, stall_retries: 0, stall_wait_s: 0, listen_s: 5000, note: "connected" };
+  const withArea = (sources, vessels, area) => Object.assign(answer(sources, vessels), { area });
+  PU.answer = withArea({ openwaters: liveSrc }, [], seaArea(true));
+  await PU.api.poll();
+  const polled = { state: PU.api.state(), unheard: PU.api.unheard() };
+  PU.answer = withArea({ openwaters: liveSrc }, [], seaArea(null));
+  await PU.api.poll();
+  const polledUnknown = PU.api.unheard();
+  PU.answer = withArea({ openwaters: dry(72, 1) }, [], seaArea(true));
+  await PU.api.poll();
+  const polledStalled = { state: PU.api.state(), unheard: PU.api.unheard() };
+  PU.answer = Object.assign(withArea({ openwaters: liveSrc }, [], seaArea(true)), { ok: false });
+  await PU.api.poll();
+  const polledOffline = { state: PU.api.state(), unheard: PU.api.unheard() };
+  check("11g. THE POLL: the answer's block reaches the page whole; 'not known' is null; and a poll that a live feed did "
+        + "not answer - stalled, or the service offline - says nothing of her water whatever block it carries",
+        () => polled.state === "empty" && JSON.stringify(polled.unheard) === JSON.stringify(block(true))
+              && polledUnknown === null && polledStalled.state === "stalled" && polledStalled.unheard === null
+              && polledOffline.state === "offline" && polledOffline.unheard === null,
+        () => JSON.stringify({ polled, polledUnknown, polledStalled, polledOffline }));
+  const C11 = mkTraffic();
+  C11.at("running", "empty");
+  const cardNone = C11.cardSay();
+  C11.setArea(seaArea(true)); C11.at("running", "empty");
+  const cardSays = C11.cardSay();
+  C11.setArea(seaArea(true, { heard: block(true, { km: 8, window_s: 1800 }) })); C11.at("running", "empty");
+  const cardOther = C11.cardSay();
+  const R11 = grab("renderAisTable");
+  check("11h. THE CARD SAYS IT at the end of its status line, in exact words from the console's own radius and window, in "
+        + "the empty branch and in the one with vessels shown; and nothing while her water is heard",
+        () => cardNone === "" && cardSays === "none heard within 10 nm in 15 min: a clear sea, or water no receiver hears"
+              && cardOther === "none heard within 4.3 nm in 30 min: a clear sea, or water no receiver hears"
+              && /stNote=\[stNote, aisHereSay\(aisUnheard\(\)\)\]\.filter\(Boolean\)\.join\(" · "\);/.test(R11)
+              && /stNote=\[srcLbl, nearest\?\("nearest "\+nearest\):"", aisHereSay\(aisUnheard\(\)\)\]\.filter\(Boolean\)\.join\(" · "\);/.test(R11),
+        () => JSON.stringify({ cardNone, cardSays, cardOther }));
+  const PB = fs.readFileSync(path.join(ROOT, "static", "playback.html"), "utf8").split("\r\n").join("\n");
+  const rowFn = new Function("const numOr = (v) => (v == null || !isFinite(+v) ? null : +v);\n" + grabIn(PB, "fmtGuardLevel")
+                             + "\nreturn fmtGuardLevel;")();
+  const rows11 = [rowFn({ level: "clear", traffic: "unheard" }), rowFn({ level: "clear", traffic: "silent" }),
+                  rowFn({ level: "clear", traffic: "error" }), rowFn({ level: "clear", traffic: null })];
+  check("11i. THE PLAYBACK PAGE'S ROW names it, and still tells a silent feed from a failing one",
+        () => JSON.stringify(rows11) === JSON.stringify([
+          "CLEAR · traffic not heard here (a clear sea, or water no receiver hears)",
+          "CLEAR · traffic not watched (AIS silent)", "CLEAR · traffic not watched (AIS failing)", "CLEAR"]),
+        () => JSON.stringify(rows11));
 
   console.log(fails ? "\n" + fails + " CHECK(S) FAILED (" + ran + " ran)" : "\nall checks passed (" + ran + ")");
   process.exit(fails ? 1 : 0);
