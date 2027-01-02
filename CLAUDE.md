@@ -657,10 +657,10 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
   count make such a route with a search of their own (`tests/gate_endpoint.js` 28-28p, `tests/command_result.js`
   59-59d, `tests/pause_resume.js` 1j3, `tests/ais_avoid.js` 5t2, 5s3).
 - **2027-01-02: a way out of a berth inside the buffer keeps the buffer off everything else** (item 54 of the plan of
-  2027-01-01; merged to master at the operator's word for that plan). The search led her out of such a berth by one leg
-  asked only to come no nearer what blocked her than she lay, the gate's run let every feature off, and in a set the
-  standoff's re-gate gave every such route up: she was sent through a row of piles 0.71 m off one of them with a 3 m
-  buffer. **Only what blocks the endpoint itself is let off now** (`lessBlockers` in `static/js/keepouts.js`;
+  2027-01-01; `85a05d2`, merged to master at the operator's word for that plan). The search led her out of such a berth
+  by one leg asked only to come no nearer what blocked her than she lay, the gate's run let every feature off, and in a
+  set the standoff's re-gate gave every such route up: she was sent through a row of piles 0.71 m off one of them with a
+  3 m buffer. **Only what blocks the endpoint itself is let off now** (`lessBlockers` in `static/js/keepouts.js`;
   `gateLegClear`'s `exempt`, and `underFloor` in a gate given a floor). The search asks the gate's own law of its leg to
   its first cell (`endLegLaw`), on a model the planner arms with the buffer first (`armBuffer`, `ko.bufferM`). A berth
   the search's grid cannot see, its cells being 3 m or more, is led out on a fine one, one way for each open water in

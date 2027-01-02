@@ -127,7 +127,7 @@ before item 6.
     refused, and the refusal says the buffer is why; a local track's legs are asked whole, and the route with a
     track in it is asked again. On 100 made-up berths and 30 at a charted harbor's docks no route breaks the law,
     and none of the made-up berths refused in calm water had a way. A way that exists and is not found is items
-    59 and 60. What it leaves is items 57 to 62. State: landed 2027-01-02.
+    59 and 60. What it leaves is items 57 to 62. State: landed 2027-01-02 (`85a05d2`).
 55. **A passage says nothing of a section that lies inside the standoff.** The planners count such a section, and
     a Go-To, a return, a drawn transit and an Upload say it. A passage's sections are planned by the same planner,
     and nothing on the Passage tab, the banner or the record reads that answer. Done is: traced; then a passage

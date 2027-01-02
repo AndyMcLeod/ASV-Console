@@ -128,8 +128,9 @@ of the page were not run again: the lines they change are as they were. The chec
 `tests/gate_endpoint.js` 25e and 28 to 28p, `tests/local_tracks.js` 4b, `tests/wide_search.js` 9. In the gate suite 28h
 to 28l are the routes that once shipped unclear, which now keep their clearance with nothing said.
 
-**Its state:** on branch `plan/outstanding-2027-01-01`; the commit and the hook's run are named in the entry that
-follows this one in time (a Markdown-only commit). Next is item 5 of the plan, a current value that is not a number.
+**Its state:** commit `85a05d2` on branch `plan/outstanding-2027-01-01`, through the pre-commit hook: 242 suites, none
+failing, 50 minutes, at the first run. Merged to master and pushed together with the Markdown-only commit that put this
+line here, at the operator's word for the plan. Next is item 5 of the plan, a current value that is not a number.
 
 ## 2027-01-02 — ITEM 4 OF THE PLAN: A ROUTE THE LANE GATE GIVES UP ON IS ASKED AND COUNTED, AND THE BANNERS SAY WHICH WAY SHE IS INSIDE THE STANDOFF
 
